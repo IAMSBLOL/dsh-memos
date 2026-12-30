@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * dsh-memos 的零框架自检脚本：只依赖 Node 与已安装的 @deepseek-ai/schemastery。
- * 用法：pnpm check（先 tsc 编译 src/，再静态检查并冒烟测试 dist/ 产物）；
+ * 用法：pnpm check（先 tsc 类型检查，再用 tsdown 打包 src/，最后静态检查并冒烟测试 dist/ 产物）；
  * 也可以先 pnpm build，再直接运行 node scripts/check.mjs。
  */
 import assert from 'node:assert/strict';
@@ -90,19 +90,28 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
       pkg.devDependencies['@types/react'].length > 0,
     '@types/react must be a devDependency',
   );
-  assert.equal(pkg.scripts?.build, 'tsc -p tsconfig.json');
-  assert.equal(pkg.scripts?.check, 'tsc -p tsconfig.json && node scripts/check.mjs');
+  for (const name of ['react', 'tsdown']) {
+    assert.ok(
+      typeof pkg.devDependencies?.[name] === 'string' &&
+        pkg.devDependencies[name].length > 0,
+      `${name} must be a devDependency (types and bundling only; runtime comes from DSH)`,
+    );
+  }
+  assert.equal(pkg.scripts?.build, 'tsdown');
+  assert.equal(pkg.scripts?.typecheck, 'tsc -p tsconfig.json');
+  assert.equal(pkg.scripts?.check, 'tsc -p tsconfig.json && tsdown && node scripts/check.mjs');
 });
 
-await check('typescript: tsconfig compiles src/*.ts into the dist entries', () => {
+await check('typescript: tsconfig type-checks ordinary TSX sources without emitting', () => {
   const tsconfig = JSON.parse(read('tsconfig.json'));
   const options = tsconfig.compilerOptions ?? {};
   assert.equal(options.strict, true);
-  assert.equal(options.rootDir, 'src');
-  assert.equal(options.outDir, 'dist');
-  assert.equal(options.noEmitOnError, true);
+  assert.equal(options.jsx, 'react-jsx');
+  assert.equal(options.noEmit, true);
+  assert.equal(options.rootDir, undefined, 'tsc must not emit; tsdown owns dist/');
+  assert.equal(options.outDir, undefined, 'tsc must not emit; tsdown owns dist/');
   assert.deepEqual(tsconfig.include, ['src']);
-  for (const file of ['src/index.ts', 'src/client.ts']) {
+  for (const file of ['src/index.ts', 'src/client.tsx', 'tsdown.config.ts']) {
     assert.ok(exists(file), `missing TypeScript source ${file}`);
   }
 });
@@ -338,15 +347,29 @@ await check('client contract: module id, dictionaries, slot registration and cle
   assert.equal(typeof definition.factory, 'function');
 
   const imports = [];
+  const unexpectedHook = (name) => () => {
+    throw new Error(`${name} must not be called while registering the plugin`);
+  };
+  const reactStub = {
+    useId: unexpectedHook('useId'),
+    useState: unexpectedHook('useState'),
+    useSyncExternalStore: unexpectedHook('useSyncExternalStore'),
+  };
+  const jsxRuntimeStub = {
+    Fragment: Symbol('Fragment'),
+    jsx: () => null,
+    jsxs: () => null,
+  };
   const plugin = definition.factory((specifier) => {
     imports.push(specifier);
-    if (specifier === 'react') return { createElement: () => null };
+    if (specifier === 'react') return reactStub;
+    if (specifier === 'react/jsx-runtime') return jsxRuntimeStub;
     throw new Error(`dist/client.js requested an unexpected module: ${specifier}`);
   });
   assert.deepEqual(
-    imports,
-    ['react'],
-    'dist/client.js may only require react from the host module table',
+    [...imports].sort(),
+    ['react', 'react/jsx-runtime'],
+    'dist/client.js may only require react and react/jsx-runtime from the host module table',
   );
   assert.equal(typeof plugin.apply, 'function', 'client plugin must return apply()');
   assert.ok(Array.isArray(plugin.inject), 'client plugin must declare inject');
@@ -435,7 +458,7 @@ await check('client contract: module id, dictionaries, slot registration and cle
   }
   const source = read('dist/client.js');
   const usedKeys = new Set(
-    [...source.matchAll(/\bt\('([^']+)'\)/g)].map((match) => match[1]),
+    [...source.matchAll(/\bt\((['"])([^'"]+)\1\)/g)].map((match) => match[2]),
   );
   assert.ok(usedKeys.size > 0, 'dist/client.js should look up translated copy with t(...)');
   for (const key of usedKeys) {
