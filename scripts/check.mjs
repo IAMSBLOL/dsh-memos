@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * dsh-memos 的零框架自检脚本：只依赖 Node 与已安装的 @deepseek-ai/schemastery。
- * 用法：pnpm check（先 tsc 类型检查，再用 tsdown 打包 src/，最后静态检查并冒烟测试 dist/ 产物）；
+ * 用法：pnpm check（先 tsc 类型检查，再用 tsdown 打包 Host、Vite 打包 Client，最后静态检查并冒烟测试 dist/ 产物）；
  * 也可以先 pnpm build，再直接运行 node scripts/check.mjs。
  */
 import assert from 'node:assert/strict';
@@ -90,16 +90,25 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
       pkg.devDependencies['@types/react'].length > 0,
     '@types/react must be a devDependency',
   );
-  for (const name of ['react', 'tsdown']) {
+  assert.ok(
+    typeof pkg.devDependencies?.['@types/react-dom'] === 'string' &&
+      pkg.devDependencies['@types/react-dom'].length > 0,
+    '@types/react-dom must be a devDependency (for the Vite preview app)',
+  );
+  for (const name of ['react', 'react-dom', 'tsdown', 'vite', '@vitejs/plugin-react']) {
     assert.ok(
       typeof pkg.devDependencies?.[name] === 'string' &&
         pkg.devDependencies[name].length > 0,
-      `${name} must be a devDependency (types and bundling only; runtime comes from DSH)`,
+      `${name} must be a devDependency (types, bundling and local preview only; plugin runtime comes from DSH)`,
     );
   }
-  assert.equal(pkg.scripts?.build, 'tsdown');
+  assert.equal(pkg.scripts?.dev, 'vite');
+  assert.equal(pkg.scripts?.build, 'tsdown && vite build');
   assert.equal(pkg.scripts?.typecheck, 'tsc -p tsconfig.json');
-  assert.equal(pkg.scripts?.check, 'tsc -p tsconfig.json && tsdown && node scripts/check.mjs');
+  assert.equal(
+    pkg.scripts?.check,
+    'tsc -p tsconfig.json && tsdown && vite build && node scripts/check.mjs',
+  );
 });
 
 await check('typescript: tsconfig type-checks ordinary TSX sources without emitting', () => {
@@ -108,12 +117,37 @@ await check('typescript: tsconfig type-checks ordinary TSX sources without emitt
   assert.equal(options.strict, true);
   assert.equal(options.jsx, 'react-jsx');
   assert.equal(options.noEmit, true);
-  assert.equal(options.rootDir, undefined, 'tsc must not emit; tsdown owns dist/');
-  assert.equal(options.outDir, undefined, 'tsc must not emit; tsdown owns dist/');
+  assert.equal(options.rootDir, undefined, 'tsc must not emit; tsdown and Vite own dist/');
+  assert.equal(options.outDir, undefined, 'tsc must not emit; tsdown and Vite own dist/');
   assert.deepEqual(tsconfig.include, ['src']);
-  for (const file of ['src/index.ts', 'src/client.tsx', 'tsdown.config.ts']) {
+  for (const file of [
+    'src/index.ts',
+    'src/client.tsx',
+    'src/main.tsx',
+    'src/App.tsx',
+    'src/vite-env.d.ts',
+    'tsdown.config.ts',
+    'vite.config.ts',
+    'index.html',
+  ]) {
     assert.ok(exists(file), `missing TypeScript source ${file}`);
   }
+});
+
+await check('vite: client library build and standard React preview app are wired', () => {
+  const viteConfig = read('vite.config.ts');
+  assert.match(viteConfig, /from ['"]@vitejs\/plugin-react['"]/, 'vite.config.ts should use @vitejs/plugin-react');
+  assert.match(viteConfig, /\bplugins:\s*\[\s*react\(\)\s*\]/, 'vite.config.ts should register the React plugin');
+  assert.match(viteConfig, /entry:\s*['"]src\/client\.tsx['"]/, 'Vite lib entry should be src/client.tsx');
+  assert.match(viteConfig, /formats:\s*\[\s*['"]cjs['"]\s*\]/, 'DSH loads a CJS factory bundle');
+  assert.match(viteConfig, /['"]react['"]\s*,\s*['"]react\/jsx-runtime['"]/, 'react and react/jsx-runtime must stay external');
+  assert.match(viteConfig, /__ModuleLoader__\.load/, 'vite.config.ts should wrap the bundle in the DSH module loader');
+  assert.match(read('index.html'), /<script\s+type="module"\s+src="\/src\/main\.tsx"><\/script>/, 'index.html should load src/main.tsx like a standard Vite React app');
+  assert.match(read('src/main.tsx'), /createRoot\(document\.getElementById\(['"]root['"]\)!\)/, 'src/main.tsx should mount the preview app');
+  assert.match(read('src/App.tsx'), /from ['"]\.\/client['"]/, 'the preview app should exercise the real src/client.tsx');
+  const source = read('dist/client.js');
+  assert.match(source, /window\.__ModuleLoader__\.load\(/, 'dist/client.js should start with the loader call');
+  assert.ok(!/\brequire\(["']react-dom/.test(source), 'dist/client.js must not pull react-dom into the plugin runtime');
 });
 
 await check('manifest: exports and files cover every runtime file', () => {

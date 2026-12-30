@@ -1,5 +1,6 @@
 /**
- * @local/dsh-memos — Web 半边（常规 TSX 源码，`pnpm build` 用 tsdown 打包到 dist/client.js）。
+ * @local/dsh-memos — Web 半边（普通 TSX 源码，`pnpm build` 由 Vite 库模式打包到 dist/client.js，
+ * 配置见 vite.config.ts；`pnpm dev` 的本地预览壳 src/App.tsx 也直接调用这里的 apply()）。
  *
  * 这里就是普通的 ES 模块 + JSX：`import { useState } from 'react'`。
  * 打包器把 React 保持为外部依赖，并把整个模块包进 DSH 的
@@ -13,13 +14,13 @@ import { useId, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
 
 /** `locale` 服务快照里模板用到的字段。 */
-interface LocaleSnapshot {
+export interface LocaleSnapshot {
   active: string;
   revision: number;
 }
 
 /** `locale` 服务里模板用到的方法，签名与真实 DSH `LocaleRuntime` 一致。 */
-interface MemosLocaleService {
+export interface MemosLocaleService {
   register(namespace: string, locale: string, dictionary: Record<string, string>): () => void;
   bind(namespace: string): (key: string) => string;
   subscribe(listener: () => void): () => void;
@@ -27,7 +28,7 @@ interface MemosLocaleService {
 }
 
 /** `slots.register` 的注册项。 */
-interface MemosSlotRegistration {
+export interface MemosSlotRegistration {
   name: string;
   id: string;
   order: number;
@@ -35,13 +36,13 @@ interface MemosSlotRegistration {
 }
 
 /** `slots` 服务里模板用到的方法。 */
-interface MemosSlotsService {
+export interface MemosSlotsService {
   inject(name: string, setup: () => () => void): () => void;
   register(options: MemosSlotRegistration, component: () => unknown): () => void;
 }
 
 /** Client 侧 apply 需要的 Context；真实 DSH Context 是它的超集。 */
-interface MemosClientContext {
+export interface MemosClientContext {
   effect(setup: () => () => void): void;
   locale: MemosLocaleService;
   slots: MemosSlotsService;

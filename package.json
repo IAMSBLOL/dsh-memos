@@ -2,7 +2,7 @@
   "name": "@local/dsh-memos",
   "version": "0.1.0",
   "private": true,
-  "description": "Minimal full-stack DSH plugin template in TypeScript: a configurable memos_ping tool and a Memos card under the composer.",
+  "description": "Minimal full-stack DSH plugin template in TypeScript: a configurable memos_ping tool and a Vite + React Memos card under the composer.",
   "license": "UNLICENSED",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,9 +22,10 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsdown",
+    "dev": "vite",
+    "build": "tsdown && vite build",
     "typecheck": "tsc -p tsconfig.json",
-    "check": "tsc -p tsconfig.json && tsdown && node scripts/check.mjs"
+    "check": "tsc -p tsconfig.json && tsdown && vite build && node scripts/check.mjs"
   },
   "engines": {
     "dsh": "^0.4.0-rc.1"
@@ -46,8 +47,12 @@
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.23.13",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }
