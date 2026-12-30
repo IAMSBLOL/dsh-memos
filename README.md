@@ -8,16 +8,17 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| Host（`index.js`） | 原生 Schemastery `Config`（`greeting` 字段）、`ctx.effect` 清理、`memos_ping` 工具（无参数，带输出结构与文本 render） |
-| Client（`client.js`） | `window.__ModuleLoader__.load` 模块、`locale` 双语字典、`conversation.composer.dock` 槽位、`useState` 展开状态、`useSyncExternalStore` 跟随语言切换、只用宿主主题 token 的样式 |
+| Host（`src/index.ts` → `dist/index.js`） | 原生 Schemastery `Config`（`greeting` 字段）、`ctx.effect` 清理、`memos_ping` 工具（无参数，带输出结构与文本 render） |
+| Client（`src/client.ts` → `dist/client.js`） | `window.__ModuleLoader__.load` 模块、`locale` 双语字典、`conversation.composer.dock` 槽位、`useState` 展开状态、`useSyncExternalStore` 跟随语言切换、只用宿主主题 token 的样式 |
 | 元数据 | `locale/en.json`、`locale/zh.json`、`docs/DETAIL.md` / `DETAIL.zh.md` 单图详情、`docs/preview.svg`、`icon.svg`、`engines.dsh` |
-| 工程 | 零构建（纯 ESM 直出）、`pnpm check` 自检；唯一的运行时依赖是 `@deepseek-ai/schemastery` |
+| 工程 | TypeScript 源码（`src/*.ts`，`strict`）经 `tsc` 编译到 `dist/`；`pnpm build` / `pnpm typecheck` / `pnpm check`；唯一的运行时依赖是 `@deepseek-ai/schemastery`，开发依赖只有 `typescript` 与 `@types/react` |
 
 ## 环境
 
 - DSH `^0.4.0-rc.1`（针对 0.4.0-rc.1 编写）
 - Node.js 22+ 与 pnpm（用于安装依赖和运行检查）
-- 不需要打包器、TypeScript 或前端框架构建步骤
+- TypeScript 由 devDependencies 提供，不需要全局安装；不需要打包器或前端框架构建步骤，`pnpm build` 只运行 `tsc`
+- 安装到 DSH 前先构建：`exports` 指向 `dist/`，仓库不提交构建产物
 
 ## 目录
 
@@ -25,8 +26,11 @@
 dsh-memos/
 ├─ package.json          # 包名、exports、dsh.bundle / dsh.client 清单、依赖
 ├─ cordis.patch.yml      # 把 dsh-memos 条目插入 Loader 组合
-├─ index.js              # Host：Config、memos_ping 工具、ctx.effect 清理
-├─ client.js             # Web：模块注册、双语字典、dock 槽位与卡片组件
+├─ tsconfig.json         # tsc 配置：src/ → dist/，ES2022 + DOM，strict
+├─ src/
+│  ├─ index.ts           # Host：Config、memos_ping 工具、ctx.effect 清理
+│  └─ client.ts          # Web：模块注册、双语字典、dock 槽位与卡片组件
+├─ dist/                 # tsc 产物（不入库）：index.js、client.js
 ├─ locale/
 │  ├─ en.json            # 插件标题、描述、详情文档路径（英文）
 │  └─ zh.json            # 同上（中文）
@@ -43,26 +47,29 @@ dsh-memos/
 
 ```bash
 pnpm install
-pnpm check
+pnpm build       # tsc 编译 src/ → dist/
+pnpm typecheck   # 只做类型检查，不产出文件
+pnpm check       # 先编译，再运行自检脚本
 ```
 
-`pnpm check` 依次检查：manifest / exports / 打包文件覆盖、`node --check` 语法、patch 行、双语元数据与单图详情、SVG 约束，以及两段契约冒烟测试：
+`pnpm check` 先执行 `tsc -p tsconfig.json`，再依次检查：manifest 与依赖、tsconfig、exports / 打包文件覆盖、`node --check` 语法、patch 行、双语元数据与单图详情、SVG 约束，以及两段契约冒烟测试：
 
-- Host：用假 `ctx` 加载 `index.js`，验证原生 Schemastery `Config` 的默认值与类型拒绝、`memos_ping` 注册、执行、输出 render 和清理函数；
-- Client：在 `node:vm` 里执行 `client.js`，验证模块 id、只依赖 `react`、`locale` 注册两份同 key 的字典、槽位注册以及两层清理。
+- Host：用假 `ctx` 加载 `dist/index.js`，验证原生 Schemastery `Config` 的默认值与类型拒绝、`memos_ping` 注册、执行、输出 render 和清理函数；
+- Client：在 `node:vm` 里执行 `dist/client.js`，验证模块 id、只依赖 `react`、`locale` 注册两份同 key 的字典、槽位注册以及两层清理。
 
 它不启动浏览器，也不替代下面的真实安装验证。
 
 ## 安装到当前 profile
 
 1. 在 DSH 的插件管理页添加本地插件，目录选择本仓库的绝对路径；也可以让 Agent 调用 `plugin_manager` 的 `install_bundle`，目标写这个绝对路径。
+   新克隆的仓库先运行 `pnpm install && pnpm build`，确保 `dist/index.js` 与 `dist/client.js` 存在。
 2. 在插件列表启用 **Memos**（中文界面为 **Memos 备忘**）。
 3. 打开任意会话：
    - 输入框下方出现「Memos」胶囊按钮，点击展开卡片，再点一次收起；
    - 让 Agent 调用 `memos_ping`，会返回配置里的问候语；
    - 插件管理页的详情页会展示图标和预览图。
 
-修改 `index.js` 或 `client.js` 后，在插件管理页把插件关闭再启用即可重新组合；如果界面没有更新，刷新页面。
+修改 `src/index.ts` 或 `src/client.ts` 后，先运行 `pnpm build` 更新 `dist/`，再在插件管理页把插件关闭再启用即可重新组合；如果界面没有更新，刷新页面。
 
 ## 配置
 
@@ -76,16 +83,19 @@ pnpm check
 
 ## 扩展指引
 
-- 改包名时，同步修改 `package.json` 的 `name`、`cordis.patch.yml` 的 `name`、`client.js` 的模块 `id` 与 `NAMESPACE`，以及 `scripts/check.mjs` 里的常量。
-- 新增 Host 配置：往 `Config` 里加字段，在 `apply` 里读取；Cordis 会在调用 `apply` 前校验并填入默认值。
-- 接入真实便签数据时，可以把 `client.js` 里的 `useState` 换成 DSH 的 store 或通过 Host Remote 读写；当前模板刻意不演示 Remote。
-- 换文案只需要改 `client.js` 里的两套字典；`locale/*.json` 的 `meta` 是插件管理页展示用的元数据。
+- 改包名时，同步修改 `package.json` 的 `name`、`cordis.patch.yml` 的 `name`、`src/client.ts` 的模块 `id` 与 `NAMESPACE`，以及 `scripts/check.mjs` 里的常量。
+- 新增 Host 配置：往 `src/index.ts` 的 `Config` 里加字段并更新 `MemosConfig`，在 `apply` 里读取；Cordis 会在调用 `apply` 前校验并填入默认值。
+- `src/client.ts` 是脚本而不是模块：不要给它加顶层 `import` / `export`，否则 tsc 会输出 `export {}` 等语句，宿主加载器就无法直接执行它；React 类型用 `typeof import('react')` 获取，运行时仍从 `require('react')` 取。
+- 模板只声明了用到的最小服务契约（`MemosHostContext`、`MemosClientContext`、`MemosLocaleService`、`MemosSlotsService`），没有引入 DSH 类型包；升级 DSH 大版本时，按官方文档核对 `tools.register`、`slots.register`、`locale` 的签名。
+- 接入真实便签数据时，可以把 `src/client.ts` 里的 `useState` 换成 DSH 的 store 或通过 Host Remote 读写；当前模板刻意不演示 Remote。
+- 换文案只需要改 `src/client.ts` 里的两套字典（`zh` 标注了 `Record<DictKey, string>`，缺 key 或拼错 key 会在 `pnpm typecheck` 报错）；`locale/*.json` 的 `meta` 是插件管理页展示用的元数据。
 
 ## 已知限制
 
 - 不保存、不读取便签数据；卡片只展示模板说明，展开状态仅存在于当前页面的组件状态里。
 - `memos_ping` 只返回配置文本，不访问网络，也不读写文件。
 - Host 与 Client 目前是两条独立的演示链路，没有 Remote 调用。
+- 类型声明是手写的最小契约，不是 DSH 官方类型包的完整类型；`react` 也只用了 `createElement`、`useState`、`useId`、`useSyncExternalStore`。
 - 针对 DSH 0.4.0-rc.1 的 Web 客户端编写；Host 侧已在本机激活验证，界面渲染以已登录 DSH 窗口中的实际效果为准，其他客户端与版本未验证。
 
 ## 许可

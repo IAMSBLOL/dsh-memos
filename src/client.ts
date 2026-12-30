@@ -1,40 +1,102 @@
 /**
- * @local/dsh-memos — Web 半边。
+ * @local/dsh-memos — Web 半边（TypeScript 源码，`pnpm build` 编译到 dist/client.js）。
  *
  * 由 DSH 的模块加载器直接执行，不需要打包：模块只从宿主模块表里取 `react`，
  * 文案通过 `locale` 服务注册，卡片挂在会话输入框下方的 dock 槽位。
+ *
+ * 注意：本文件刻意不写顶层 import/export。它是脚本而不是 ES 模块——这样 tsc
+ * 的输出仍是脚本，`window.__ModuleLoader__.load(...)` 可以直接执行；React 只用
+ * 类型查询，运行时依旧通过 `require('react')` 从宿主模块表取得。
  */
-window.__ModuleLoader__.load({
+
+type ReactModule = typeof import('react');
+type CSSProperties = import('react').CSSProperties;
+
+/** `locale` 服务快照里模板用到的字段。 */
+interface LocaleSnapshot {
+  active: string;
+  revision: number;
+}
+
+/** `locale` 服务里模板用到的方法，签名与真实 DSH `LocaleRuntime` 一致。 */
+interface MemosLocaleService {
+  register(namespace: string, locale: string, dictionary: Record<string, string>): () => void;
+  bind(namespace: string): (key: string) => string;
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): LocaleSnapshot;
+}
+
+/** `slots.register` 的注册项。 */
+interface MemosSlotRegistration {
+  name: string;
+  id: string;
+  order: number;
+  label: string;
+}
+
+/** `slots` 服务里模板用到的方法。 */
+interface MemosSlotsService {
+  inject(name: string, setup: () => () => void): () => void;
+  register(options: MemosSlotRegistration, component: () => unknown): () => void;
+}
+
+/** Client 侧 apply 需要的 Context；真实 DSH Context 是它的超集。 */
+interface MemosClientContext {
+  effect(setup: () => () => void): void;
+  locale: MemosLocaleService;
+  slots: MemosSlotsService;
+}
+
+/** 模块工厂返回给加载器的形状。 */
+interface MemosClientModule {
+  inject: string[];
+  apply(ctx: MemosClientContext): void;
+}
+
+/** DSH Web 端的全局模块加载器，只声明模板用到的 `load`。 */
+interface ModuleLoader {
+  load(definition: {
+    id: string;
+    factory(require: (id: string) => unknown): MemosClientModule;
+  }): void;
+}
+
+(window as unknown as { __ModuleLoader__: ModuleLoader }).__ModuleLoader__.load({
   id: '@local/dsh-memos',
   factory(require) {
-    const React = require('react');
+    const React = require('react') as ReactModule;
     const h = React.createElement;
 
     const NAMESPACE = 'dsh-memos';
     const SLOT = 'conversation.composer.dock';
     const ORDER = 5;
 
-    /** 两套字典必须保持相同的 key 集合，scripts/check.mjs 会校验。 */
-    const dictionaries = {
-      en: {
-        trigger: 'Memos',
-        triggerTitleOpen: 'Hide the memos card',
-        triggerTitleClosed: 'Show the memos card',
-        badge: 'Plugin template',
-        heading: 'Memos',
-        body: 'This card comes from the dsh-memos template. It registers a Web slot, follows the app language, and keeps its open state in this tab.',
-        note: 'Notes are not saved yet. Click Memos again to collapse the card.',
-      },
-      zh: {
-        trigger: 'Memos',
-        triggerTitleOpen: '收起 Memos 卡片',
-        triggerTitleClosed: '展开 Memos 卡片',
-        badge: '插件模板',
-        heading: 'Memos',
-        body: '这张卡片来自 dsh-memos 模板：它注册了一个 Web 槽位，跟随界面语言切换文案，并且只在当前页面保存展开状态。',
-        note: '目前还不会保存便签内容；再次点击“Memos”即可收起卡片。',
-      },
+    /** 英文界面与中文界面各 7 个 key；两套字典必须保持相同的 key 集合。 */
+    const en = {
+      trigger: 'Memos',
+      triggerTitleOpen: 'Hide the memos card',
+      triggerTitleClosed: 'Show the memos card',
+      badge: 'Plugin template',
+      heading: 'Memos',
+      body: 'This card comes from the dsh-memos template. It registers a Web slot, follows the app language, and keeps its open state in this tab.',
+      note: 'Notes are not saved yet. Click Memos again to collapse the card.',
+    } satisfies Record<string, string>;
+
+    type DictKey = keyof typeof en;
+
+    // 中文文案少一个 key 或多一个拼错的 key，tsc 都会报错。
+    const zh: Record<DictKey, string> = {
+      trigger: 'Memos',
+      triggerTitleOpen: '收起 Memos 卡片',
+      triggerTitleClosed: '展开 Memos 卡片',
+      badge: '插件模板',
+      heading: 'Memos',
+      body: '这张卡片来自 dsh-memos 模板：它注册了一个 Web 槽位，跟随界面语言切换文案，并且只在当前页面保存展开状态。',
+      note: '目前还不会保存便签内容；再次点击“Memos”即可收起卡片。',
     };
+
+    /** `scripts/check.mjs` 会在运行时校验两套字典的 key 集合完全一致。 */
+    const dictionaries: Record<'en' | 'zh', Record<DictKey, string>> = { en, zh };
 
     const styles = {
       dock: {
@@ -114,7 +176,7 @@ window.__ModuleLoader__.load({
         fontSize: 12,
         lineHeight: 1.5,
       },
-    };
+    } satisfies Record<string, CSSProperties>;
 
     function MemoGlyph() {
       return h(
@@ -155,7 +217,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function Chevron({ open }) {
+    function Chevron({ open }: { open: boolean }) {
       return h(
         'svg',
         {
@@ -182,14 +244,14 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'locale'],
-      apply(ctx) {
+      apply(ctx: MemosClientContext): void {
         ctx.effect(() => ctx.locale.register(NAMESPACE, 'en', dictionaries.en));
         ctx.effect(() => ctx.locale.register(NAMESPACE, 'zh', dictionaries.zh));
 
-        const t = ctx.locale.bind(NAMESPACE);
+        const t: (key: DictKey) => string = ctx.locale.bind(NAMESPACE);
         // 每次快照变化（切换语言或晚到的字典）都会触发重渲染；t 读取当前活动语言。
-        const subscribe = (onChange) => ctx.locale.subscribe(onChange);
-        const getSnapshot = () => ctx.locale.getSnapshot();
+        const subscribe = (onChange: () => void): (() => void) => ctx.locale.subscribe(onChange);
+        const getSnapshot = (): LocaleSnapshot => ctx.locale.getSnapshot();
 
         function MemosDock() {
           const [open, setOpen] = React.useState(false);

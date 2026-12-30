@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * dsh-memos 的零框架自检脚本：只依赖 Node 与已安装的 @deepseek-ai/schemastery。
- * 用法：pnpm check（或 node scripts/check.mjs）
+ * 用法：pnpm check（先 tsc 编译 src/，再静态检查并冒烟测试 dist/ 产物）；
+ * 也可以先 pnpm build，再直接运行 node scripts/check.mjs。
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -79,12 +80,37 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
     '@deepseek-ai/dsh-client-ui-conversation',
   ]);
   assert.equal(pkg.dependencies?.['@deepseek-ai/schemastery'], '~3.21.0');
+  assert.ok(
+    typeof pkg.devDependencies?.typescript === 'string' &&
+      pkg.devDependencies.typescript.length > 0,
+    'typescript must be a devDependency',
+  );
+  assert.ok(
+    typeof pkg.devDependencies?.['@types/react'] === 'string' &&
+      pkg.devDependencies['@types/react'].length > 0,
+    '@types/react must be a devDependency',
+  );
+  assert.equal(pkg.scripts?.build, 'tsc -p tsconfig.json');
+  assert.equal(pkg.scripts?.check, 'tsc -p tsconfig.json && node scripts/check.mjs');
+});
+
+await check('typescript: tsconfig compiles src/*.ts into the dist entries', () => {
+  const tsconfig = JSON.parse(read('tsconfig.json'));
+  const options = tsconfig.compilerOptions ?? {};
+  assert.equal(options.strict, true);
+  assert.equal(options.rootDir, 'src');
+  assert.equal(options.outDir, 'dist');
+  assert.equal(options.noEmitOnError, true);
+  assert.deepEqual(tsconfig.include, ['src']);
+  for (const file of ['src/index.ts', 'src/client.ts']) {
+    assert.ok(exists(file), `missing TypeScript source ${file}`);
+  }
 });
 
 await check('manifest: exports and files cover every runtime file', () => {
   const expectedExports = {
-    '.': './index.js',
-    './client': './client.js',
+    '.': './dist/index.js',
+    './client': './dist/client.js',
     './package.json': './package.json',
     './icon': './icon.svg',
   };
@@ -97,8 +123,8 @@ await check('manifest: exports and files cover every runtime file', () => {
     assert.ok(exists(`locale/${id}.json`), `missing locale/${id}.json`);
   }
   for (const file of [
-    'index.js',
-    'client.js',
+    'dist/index.js',
+    'dist/client.js',
     'cordis.patch.yml',
     'locale/en.json',
     'locale/zh.json',
@@ -113,7 +139,7 @@ await check('manifest: exports and files cover every runtime file', () => {
 });
 
 await check('syntax: node --check accepts every JS entry', () => {
-  for (const file of ['index.js', 'client.js', 'scripts/check.mjs']) {
+  for (const file of ['dist/index.js', 'dist/client.js', 'scripts/check.mjs']) {
     const result = spawnSync(process.execPath, ['--check', join(root, file)], {
       encoding: 'utf8',
     });
@@ -211,10 +237,10 @@ await check('artwork: icon and preview satisfy SVG constraints', () => {
 await check('host contract: Config schema, memos_ping tool and cleanup', async () => {
   let mod;
   try {
-    mod = await import(pathToFileURL(join(root, 'index.js')).href);
+    mod = await import(pathToFileURL(join(root, 'dist/index.js')).href);
   } catch (error) {
     throw new Error(
-      `cannot import index.js (run pnpm install first?): ${
+      `cannot import dist/index.js (run pnpm install && pnpm build first?): ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
@@ -301,7 +327,9 @@ await check('client contract: module id, dictionaries, slot registration and cle
       },
     },
   };
-  vm.runInNewContext(read('client.js'), sandbox, { filename: 'client.js' });
+  vm.runInNewContext(read('dist/client.js'), sandbox, {
+    filename: 'dist/client.js',
+  });
   assert.equal(
     definition?.id,
     PACKAGE_NAME,
@@ -313,12 +341,12 @@ await check('client contract: module id, dictionaries, slot registration and cle
   const plugin = definition.factory((specifier) => {
     imports.push(specifier);
     if (specifier === 'react') return { createElement: () => null };
-    throw new Error(`client.js requested an unexpected module: ${specifier}`);
+    throw new Error(`dist/client.js requested an unexpected module: ${specifier}`);
   });
   assert.deepEqual(
     imports,
     ['react'],
-    'client.js may only require react from the host module table',
+    'dist/client.js may only require react from the host module table',
   );
   assert.equal(typeof plugin.apply, 'function', 'client plugin must return apply()');
   assert.ok(Array.isArray(plugin.inject), 'client plugin must declare inject');
@@ -405,13 +433,13 @@ await check('client contract: module id, dictionaries, slot registration and cle
       assert.ok(value.trim().length > 0, `${locale}.${key} must not be empty`);
     }
   }
-  const source = read('client.js');
+  const source = read('dist/client.js');
   const usedKeys = new Set(
     [...source.matchAll(/\bt\('([^']+)'\)/g)].map((match) => match[1]),
   );
-  assert.ok(usedKeys.size > 0, 'client.js should look up translated copy with t(...)');
+  assert.ok(usedKeys.size > 0, 'dist/client.js should look up translated copy with t(...)');
   for (const key of usedKeys) {
-    assert.ok(enKeys.includes(key), `client.js uses unknown dictionary key: ${key}`);
+    assert.ok(enKeys.includes(key), `dist/client.js uses unknown dictionary key: ${key}`);
   }
 
   assert.equal(
