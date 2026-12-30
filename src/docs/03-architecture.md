@@ -39,14 +39,18 @@
                 ▼
         MemOS Open API  baseURL + /search/memory, /add/message
 
-Client（浏览器，独立运行，v1 无 Host 数据通道）
-┌───────────────────────────────┐       ┌──────────────────────────────┐
-│ src/client.tsx                 │       │ 状态快照 MemosStatusSnapshot   │
-│  dsh.client → dist/client.js   │       │ 由 lifecycle 维护于内存        │
-│  slot conversation.composer.dock│       │ 仅 Host 侧 controller.status() │
-│  locale ns dsh-memos (zh/en)   │       │ 不写会话日志、不注册投影        │
-│  信息卡片（静态说明文案）        │       │                                │
-└───────────────────────────────┘       └──────────────────────────────┘
+Client（浏览器，独立运行，无 Host 实时数据通道）
+┌─────────────────────────────────────┐       ┌──────────────────────────────┐
+│ src/client.tsx → dist/client.js     │       │ 状态快照 MemosStatusSnapshot   │
+│  slot settings.section (id: memos)   │       │ 由 lifecycle 维护于内存        │
+│   · API Key 状态/写入/清除           │       │ 仅 Host 侧 controller.status() │
+│   · Base URL 编辑                    │       │ 不写会话日志、不注册投影        │
+│ src/settings-model.ts（控制器）      │       │ 不暴露给 Client（V-05）        │
+│ locale ns dsh-memos (zh/en)          │       └──────────────────────────────┘
+└──────┬──────────────────┬────────────┘
+       │ configForms      │ remote.credentials
+       ▼                  ▼
+  宿主配置镜像/变更      宿主凭据域（DSH 服务）
 ```
 
 设计原则：
@@ -62,7 +66,8 @@ Client（浏览器，独立运行，v1 无 Host 数据通道）
 ```text
 src/
 ├── index.ts                 插件入口：name='dsh-memos' / inject=[] / Config / apply / 类型再导出
-├── config.ts                配置 schema、volatile 包装、normalizeConfig、resolveApiKey、默认访问器
+├── defaults.ts              纯常量（默认凭据引用名、默认 Base URL、默认 userId），Host 与 Client 共用，不引入 schemastery
+├── config.ts                配置 schema、volatile 包装、normalizeConfig、resolveApiKey、默认访问器（默认常量自 defaults.ts 再导出）
 ├── config-validation.ts     校验与规整工具函数
 ├── dsh-contracts.ts         对 0.4 运行时的最小手写契约（仅 interface/type + 常量 PLUGIN_ID 等，无 DSH 导入）
 ├── dsh-llm-types.d.ts       本地垫片：declare module '@deepseek-ai/dsh-llm/types' 的 MessageSourceMap
@@ -77,13 +82,16 @@ src/
 │   ├── index.ts / types.ts / filter.ts / memos-client.ts / memos-errors.ts / memos-response.ts
 │   ├── payloads.ts / recall-projection.ts / serialization.ts
 │   └── README.md            来源与许可说明
-├── client.tsx               Client 入口（slot、locale、内联中英字典、信息卡片组件）
-├── App.tsx / App.css / main.tsx / index.css  本地预览壳（直接调用 apply()）
+├── client.tsx               Client 入口（settings.section 设置页、locale、内联中英字典、最小宿主服务契约；v0.4 起无 dock）
+├── settings-model.ts        Client 设置页状态模型（草稿/校验/保存/冲突/清除/凭据与镜像订阅；无 React）
+├── preview-host.ts          仅预览：内存版 configForms / 设置镜像 / remote.credentials 模拟宿主
+├── App.tsx / App.css / main.tsx / index.css  本地预览壳（经 preview-host 调用真实 apply()，只渲染设置页并含模拟开关）
 └── vite-env.d.ts
 
 tests/
 ├── helpers.ts               共用夹具与事件构造器
 ├── core/*.spec.ts           core 逻辑（4 个：memos-client、payloads、filter、recall-projection）
+├── settings-model.spec.ts   设置页控制器（27 个用例，内存版 form/mirror/credentials）
 └── *.spec.ts                config、capture、payloads、recall、lifecycle、memos-cloud.contract(live，默认跳过)
 ```
 
@@ -176,7 +184,7 @@ export type { MemosAddRequest, MemosMessage, MemosSearchData, MemosSearchRequest
 ### 4.2 `src/config.ts`（自旧包迁移，依赖调整）
 
 - 类型：`Config`（输入字段全部可选）、`ResolvedConfig`（内部全量解析值，含派生 `addTimeoutMs`）、`ConfigInput = Config | { get(): Config }`、`CredentialAccessor`、`RuntimeAccessors`。
-- 导出：`Config`（schemastery `z.object`，字段见 04）、`RuntimeConfig = z<ConfigInput>({ type:'object', dict: Config.dict!, meta: { ...Config.meta, volatile: true } })`、`configSnapshot`、`normalizeConfig`、`resolveApiKey`、常量 `DEFAULT_API_KEY_ENV='MEMOS_API_KEY'`、`DEFAULT_BASE_URL='https://memos.memtensor.cn/api/openmem/v1'`、`DEFAULT_USER_ID='deepseek-harness-user'`、`SHORT_TIMEOUT_MS=5000`、`MAX_SYNC_ADD_TIMEOUT_MS=180_000`。
+- 导出：`Config`（schemastery `z.object`，字段见 04）、`RuntimeConfig = z<ConfigInput>({ type:'object', dict: Config.dict!, meta: { ...Config.meta, volatile: true } })`、`configSnapshot`、`normalizeConfig`、`resolveApiKey`、常量 `DEFAULT_API_KEY_ENV='MEMOS_API_KEY'`、`DEFAULT_BASE_URL='https://memos.memtensor.cn/api/openmem/v1'`、`DEFAULT_USER_ID='deepseek-harness-user'`（三者定义在 `src/defaults.ts`，由 `config.ts` 再导出）、`SHORT_TIMEOUT_MS=5000`、`MAX_SYNC_ADD_TIMEOUT_MS=180_000`。
 - `resolveApiKey(config, accessors)` 保持旧顺序；`accessors.launchEnvironment.get(name)` 返回 `{ value } | undefined`。
 - **实现状态**：默认访问器在 `hostSdk.credentials.credentialRef` / `launchEnvironmentOf(ctx)` 不可用时回退为直接构造凭据引用 / `process.env` 读取；离线环境与单测走回退路径，真实宿主导出待实机确认（V-01）。
 
@@ -283,7 +291,31 @@ export const hostSdk = createHostSdk(createRequire(import.meta.url))
   }
   ```
 - 每次召回注入/失败、写回入队/完成、配置跳过时更新内存字段；由 lifecycle 控制器的 `status()` 返回快照。
-- **v1 不向 Client 暴露**：`sessionProjections` 服务只有 `register`/`getProjections*`/`onChanged` 等，没有旧代码使用的 `stateOf`；也未查到 Client 侧读取投影的 API，因此不注册投影、不新增会话事件、不做轮询。Client 为信息性卡片（见 05），实时状态接入列为 P2（V-05）。**隐私**：快照不含 API Key、Authorization、URL、记忆正文或用户输入原文。
+- **v1 不向 Client 暴露**：`sessionProjections` 服务只有 `register`/`getProjections*`/`onChanged` 等，没有旧代码使用的 `stateOf`；也未查到 Client 侧读取投影的 API，因此不注册投影、不新增会话事件、不做轮询。v0.4 起 Client 不向会话输入框添加任何 UI（已移除 dock 卡片），设置页只读写配置与凭据（见 05 与 §4.8），实时运行状态接入列为 P2（V-05）。**隐私**：快照不含 API Key、Authorization、URL、记忆正文或用户输入原文。
+
+### 4.8 Client 设置页（v0.3 新增，v0.4 移除 dock）
+
+```text
+src/client.tsx    apply(ctx)：
+  ├─ ctx.effect(locale.register('dsh-memos', { en, zh }))
+  └─ ctx.inject(['configForms', 'remote', 'remote:credentials'], (scope) => {
+        const controller = new MemosSettingsController({
+          form: scope.configForms.get('dsh-memos'),      // 快照 + mutate(ops, revision)
+          mirror: scope.configForms.describe(),          // 设置镜像（secrets[{path,set}]）
+          credentials: scope.remote.credentials,         // describe / set / unset
+        })
+        scope.effect(() => () => controller.dispose())
+        scope.effect(() => scope.remote.$on('credentials/reference-updated', …))
+        scope.effect(() => scope.on('connection/reset', …))
+        scope.effect(() => scope.configForms.whileServed(['dsh-memos'], () =>
+          scope.slots.inject('settings.section', () => scope.slots.register({ name: 'settings.section', id: 'memos', order: 40, label: () => t('heading'), locale: 'dsh-memos' }, MemosSettingsPage))))
+     })
+```
+
+- `MemosSettingsController`（`src/settings-model.ts`）不依赖 React/DOM，暴露 `getSnapshot()` / `subscribe()` / `start()` / `editApiKey()` / `editBaseURL()` / `setBaseURLToDefault()` / `discard()` / `save()` / `clearStoredKey()` / `handleCredentialEvent(ref)` / `handleReconnect()` / `dispose()`；组件用 `useSyncExternalStore` 订阅。
+- 数据来源与写入：配置快照/变更走 `configForms.get('dsh-memos')`（`{ status, value, base, user, revision, writable }`、`mutate([{ op: 'set'|'unset', path: ['baseURL'], value? }], expectedRevision)`，返回 `false` 表示被拒绝）；字面密钥是否已设置读取设置镜像 `describe().getSnapshot().view.namespaces[].secrets`（`path: ['apiKey']`, `set`）；密钥读写走 `remote.credentials.describe([ref])` / `.set(ref, key)` / `.unset(ref)`（`RemoteResult`，成功 `{ ok: true, value }`、失败 `{ ok: false, error }`）。默认凭据引用名与默认 Base URL 来自 `src/defaults.ts`。
+- 不注册 `conversation.composer.dock`、不读取 `settingsNavigation`（v0.4 已移除 dock 卡片与「打开设置」按钮）；Client 不向会话输入框添加任何 UI。
+- 不接触 Host 状态快照，也不发起 MemOS 请求；不在插件层调用 `ctx.reflect.provide` 等内部机制（`settingsNavigation` 由官方 `ui-settings-general` 提供）。详细状态机与文案见 [05-ui-design.md](./05-ui-design.md)。
 
 ## 5. 状态与并发模型
 
@@ -341,6 +373,7 @@ interface Context {
 | ADR-04 | 召回来源 kind 继续用 `plugin:memos-cloud` | 宿主 v3→v4 迁移已识别该 kind；消息来源是会话数据格式的一部分，改名会制造不兼容 | 与插件名 `dsh-memos` 不同，需在代码注释与 README 说明 |
 | ADR-05 | 不移植旧配置自动迁移 | 0.4 配置命名空间随行 id 变化；迁移旧 `memos-cloud` 行依赖旧宿主结构 | 老用户需手工复制配置（README 给出步骤）；保留 P2 选项 |
 | ADR-06 | 状态走“内存快照 + `status()`”，不新增 session 日志事件 | 遵循 0.4 最佳实践（不要 append 新 type 的 session event）；状态是过程数据，不需要持久化 | v1 Client 不接入状态（V-05：未找到 Client 读取通道），实时状态卡为 P2 |
+| ADR-07 | 设置页只编辑 API Key 与 Base URL；密钥走宿主凭据域，配置走 `configForms.mutate` | 用户明确收窄范围；密钥不落插件 YAML；复用宿主修订号并发保护与设置镜像同步 | Base URL 与密钥不在同一事务：配置成功而密钥失败时前者已保存、密钥草稿保留；其余字段仍在 YAML |
 | ADR-07 | 测试用注入点覆盖 IO，不 mock 模块 | `clientFactory`、`logger`、`platform`、`shutdownTimeoutMs` 均注入，测试可完全离线 | 需要维护本地 fake ctx/session 夹具 |
 | ADR-08 | 沿用 Apache-2.0 许可 | 旧包 LICENSE 为 Apache-2.0；复制代码需合规 | package.json 从 UNLICENSED 改为 Apache-2.0 并附 LICENSE 文件 |
 

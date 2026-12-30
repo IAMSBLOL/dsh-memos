@@ -1,118 +1,78 @@
-/**
- * 本地 Vite 预览壳（`pnpm dev` 用，仅开发期存在，不进入 dist/client.js）。
- *
- * 它不是 DSH 插件的入口：这里模拟一个最小的宿主（locale 与 slots 服务），调用真实
- * 插件入口 src/client.tsx 的 apply()，再把注册到 dock 槽位的组件渲染到页面里。
- * 这样改界面时可以享受 Vite 的 HMR，而不用每次重装插件。
- */
-import { useState } from 'react';
-import type { ComponentType } from 'react';
-import { apply } from './client';
-import type {
-  LocaleSnapshot,
-  MemosClientContext,
-  MemosLocaleService,
-  MemosSlotsService,
-} from './client';
+import { useState, useSyncExternalStore } from 'react';
+import { createPreviewHost } from './preview-host';
+import type { PreviewCredentialSource } from './preview-host';
 import './App.css';
 
-type Language = 'en' | 'zh';
-
-interface PreviewHost {
-  Dock: ComponentType;
-  setLanguage(language: Language): void;
-}
-
-function createPreviewHost(): PreviewHost {
-  let active: Language = 'en';
-  const dictionaries: Record<string, Record<string, string>> = {};
-  const listeners = new Set<() => void>();
-  let snapshot: LocaleSnapshot = { active, revision: 0 };
-
-  const locale: MemosLocaleService = {
-    register(_namespace, localeId, dictionary) {
-      dictionaries[localeId] = dictionary;
-      return () => {
-        delete dictionaries[localeId];
-      };
-    },
-    bind(namespace) {
-      return (key) => dictionaries[active]?.[key] ?? `${namespace}.${key}`;
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    getSnapshot() {
-      return snapshot;
-    },
-  };
-
-  let Dock: (() => unknown) | undefined;
-  const slots: MemosSlotsService = {
-    inject(_name, setup) {
-      return setup();
-    },
-    register(_options, component) {
-      Dock = component;
-      return () => {
-        Dock = undefined;
-      };
-    },
-  };
-
-  const ctx: MemosClientContext = {
-    effect(setup) {
-      setup();
-    },
-    locale,
-    slots,
-  };
-
-  apply(ctx);
-  if (!Dock) throw new Error('dsh-memos did not register a dock component');
-  const registered = Dock as unknown as ComponentType;
-
-  return {
-    Dock: registered,
-    setLanguage(next) {
-      active = next;
-      snapshot = { active, revision: snapshot.revision + 1 };
-      for (const listener of listeners) listener();
-    },
-  };
-}
-
+/**
+ * 本地 Vite 预览（`pnpm dev`）。用模拟宿主渲染真实的 client 插件：
+ * 只包含 settings.section 设置页（对应 DSH 全局设置里的「MemOS 记忆」）。
+ */
 export default function App() {
   const [host] = useState(createPreviewHost);
-  const [language, setLanguage] = useState<Language>('en');
-  const Dock = host.Dock;
-
-  function switchLanguage() {
-    const next: Language = language === 'en' ? 'zh' : 'en';
-    setLanguage(next);
-    host.setLanguage(next);
-  }
+  const ui = useSyncExternalStore(host.subscribeUi, host.getUiSnapshot, host.getUiSnapshot);
+  const { Section, controls } = host;
+  const zh = ui.language === 'zh';
 
   return (
     <div className="preview">
       <header className="preview__bar">
         <span className="preview__badge">Vite 本地预览 · 模拟宿主</span>
-        <button type="button" className="preview__lang" onClick={switchLanguage}>
-          {language === 'en' ? '切换到中文' : 'Switch to English'}
-        </button>
+        <div className="preview__barActions">
+          <button
+            type="button"
+            className="preview__lang"
+            onClick={() => controls.setLanguage(zh ? 'en' : 'zh')}
+          >
+            {zh ? 'Switch to English' : '切换到中文'}
+          </button>
+        </div>
       </header>
-      <main className="preview__panel">
-        <p className="preview__hint">
-          下面是模拟的会话输入框，输入框下方的 Memos 组件来自真实的 src/client.tsx。
-        </p>
-        <div className="preview__composer">
-          <div className="preview__input" aria-hidden="true">
-            Ask anything…
+
+      <main className="preview__panel preview__panel--settings">
+        <div className="preview__hostBar">
+          <span className="preview__hostTitle">模拟宿主状态</span>
+          <div className="preview__hostControls">
+            <label>
+              <input
+                type="checkbox"
+                checked={ui.writable}
+                onChange={(event) => controls.setConfigWritable(event.target.checked)}
+              />
+              配置可写
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={ui.literalKey}
+                onChange={(event) => controls.setLiteralKey(event.target.checked)}
+              />
+              字面 apiKey
+            </label>
+            <label>
+              凭据：
+              <select
+                value={ui.credentialSource}
+                onChange={(event) => controls.setCredentialSource(event.target.value as PreviewCredentialSource)}
+              >
+                <option value="unconfigured">未配置</option>
+                <option value="stored">已保存（file）</option>
+                <option value="environment">环境变量</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="preview__lang"
+              onClick={() => controls.simulateExternalChange()}
+            >
+              模拟外部修改配置
+            </button>
           </div>
-          <Dock />
+          <p className="preview__hostHint">
+            这些开关只改模拟宿主：切到只读、写入字面 apiKey、伪造外部修改后再点保存，可验证冲突与只读提示。
+          </p>
+        </div>
+        <div className="preview__settingsCard">
+          <Section />
         </div>
       </main>
     </div>

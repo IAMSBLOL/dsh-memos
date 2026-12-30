@@ -15,7 +15,9 @@
 
 当前 `@local/dsh-memos` 模板则是能构建、能加载的**空壳**：只有一个演示工具 `memos_ping` 和一张说明卡片，不与 MemOS 通信。
 
-**目标**：把经过验证的记忆行为（召回、写回、串行队列、多 agent 归因、失败安全）迁移到 0.4 模板上，形成一个可独立构建、可安装、可观测、失败安全的 MemOS 记忆插件，并在 Client 端提供信息性说明卡片。
+**目标**：把经过验证的记忆行为（召回、写回、串行队列、多 agent 归因、失败安全）迁移到 0.4 模板上，形成一个可独立构建、可安装、可观测、失败安全的 MemOS 记忆插件，并在 Client 端提供设置页（v0.3 增补：API Key 与 Base URL，见 FR-15；v0.4 按用户要求移除会话输入框下方的说明卡片，只保留设置页）。
+
+> 修订记录：v0.2 · 2026-12-30（实现后修订）；v0.3 · 2026-12-30 应需求评审新增设置页 FR-15 与 AC-13；v0.4 · 2026-12-30 按用户要求移除会话输入框下方的 composer dock 卡片与「打开设置」按钮，Client 只保留设置页。
 
 ## 2. 范围
 
@@ -33,12 +35,17 @@
 | FR-08 | 写队列、`session/flush` 与卸载排空 | P0 |
 | FR-09 | 子代理与多 agent 预设归因 | P0 |
 | FR-10 | 错误处理、日志与脱敏 | P0 |
-| FR-11 | Host 状态快照与 Client 信息卡片 | P1 |
+| FR-11 | Host 状态快照与 Client 设置入口（v0.4 起仅设置页） | P1 |
 | FR-12 | 本地化文案、详情文档与 README、许可合规 | P1 |
 | FR-13 | 模板清理（移除演示工具与演示文案、更新预览与自检脚本） | P1 |
 | FR-14 | 单元测试与构建验证脚本 | P1 |
+| FR-15 | 设置页：API Key 与 Base URL（v0.3 增补） | P1 |
 
 ### 2.2 不在范围（v1 明确不做）
+
+> v0.3 增补（2026-12-30）：经设计评审，新增 `设置 → MemOS` 分区，可保存/清除 API Key 并修改 Base URL（FR-15）。其余 29 个 `Config` 字段与 `apiKeyEnv` 仍不在界面范围；不做「测试连接」、实时状态展示与业务开关。
+>
+> v0.4 增补（2026-12-30）：按用户要求移除会话输入框下方的卡片 UI（dock），只保留设置页；不在输入框下方提供任何入口。
 
 - 不自动迁移旧插件的 `settings.yaml` / 旧 `memos-cloud` 配置节（保留为 P2 备选，见 Q-02）。
 - 不做记忆浏览、搜索、编辑、删除等管理界面；不做召回内容展示。
@@ -59,13 +66,13 @@
 
 | 场景 | 描述 |
 | --- | --- |
-| S1 首次配置 | 用户在 DSH Settings 中打开 `dsh-memos` 插件配置，填写 API Key（或设置 `MEMOS_API_KEY` 凭据/env）、`userId`，其余保持默认即可工作 |
+| S1 首次配置 | 用户在 DSH 的「设置 → MemOS」中粘贴 API Key 并保存（或预先设置 `MEMOS_API_KEY` 凭据/env），按需填写 Base URL；`userId` 等其余字段可在 `cordis.patch.yml` 中调整，保持默认即可工作 |
 | S2 日常召回 | 用户发送消息；首个模型步骤前插件召回相关记忆并附在用户消息之前；用户和模型无感知失败 |
 | S3 回合写回 | 回合正常完成；插件采集本轮直接用户消息与助手回复，异步写入 MemOS；会话结束/退出前队列被等待 |
 | S4 子代理 | 子代理会话默认不召回也不写回；`includeSubagents=true` 时参与，并在写回元数据中标记 `dsh_origin: subagent` |
 | S5 多预设归因 | `multiAgentMode=true` 时，不同预设会话以各自预设作为 `agent_id` 召回与写回；预设清除后不再回退旧值 |
 | S6 故障 | MemOS 不可达、超时、返回错误、未配置 Key：对话照常进行；日志只告警一次且不含敏感信息；Host 状态快照记录最近错误 |
-| S7 信息卡片与状态观测 | 用户在输入框下方看到 MemOS 胶囊与展开卡片，了解插件的作用、配置位置与日志位置；实时状态通过 `installMemosLifecycle(...).status()` 在 Host 侧观测（Client 接入留待 P2） |
+| S7 设置页与状态观测 | 用户从「设置 → MemOS 记忆」（或 `Ctrl+Alt+,` 打开设置后选择左侧「MemOS 记忆」）进入设置页，管理 API Key 与 Base URL；v0.4 起会话输入框下方不再显示任何 UI；实时状态通过 `installMemosLifecycle(...).status()` 在 Host 侧观测（Client 接入留待 P2） |
 | S8 关闭/卸载 | 用户禁用或卸载插件；插件停止接收新任务，中止在途搜索、在预算内等待写队列后退出 |
 
 ## 5. 功能需求
@@ -85,7 +92,7 @@
 
 - `Config` 必须覆盖 [04-configuration.md](./04-configuration.md) 列出的全部字段，字段名、类型、默认值、取值范围与旧插件一致。
 - 必须导出 volatile 活配置（`meta.volatile = true`），同时兼容两种入参：普通对象与 `{ get(): Config }` 活引用；每次使用时取最新快照（`configSnapshot`）。
-- 不得调用旧 `settings.register`；0.4 的 Settings 表单由宿主根据 `Config` 自动投影（`z.string().role('secret')` 用于 API Key，`role('credential-ref')` 用于环境变量名）。
+- 不得调用旧 `settings.register`；`Config` 保留 `z.string().role('secret')` / `role('credential-ref')` 标记（供宿主通用配置表单使用）。v0.3 起插件自行注册 `settings.section` 分区，只暴露 API Key 与 Base URL 两项（FR-15）；其余字段仍在 `cordis.patch.yml` 中配置。
 - 校验必须覆盖：整数范围（`memoryLimitNumber` 1..25 等）、`relativity` 0..1、列表非空项、`info` 非空字符串、`filter` 必须为 JSON 对象且与 `agentId` / `knowledgebaseIds` 的兼容性（`buildEffectiveFilter` + `validateFilter`）。
 - 运行时配置非法：不抛出到宿主，告警一次并跳过对应能力（召回/写回均不执行）；通过配置编辑器提交的非法值应被校验拒绝并给出 `memos-cloud: ...` 前缀的清晰消息。
 - 若 0.4 提供 `internal/config` 校验瀑布可挂接，则挂接以保持跨字段校验；不可用时不阻塞。
@@ -190,14 +197,14 @@
 - 安全描述：`MemosClientError` 用其 `message`；配置错误用其 `message`；其余一律 `'unexpected failure'`。绝不输出请求体、响应体、密钥、Authorization 头、记忆内容或原始异常对象。
 - 被取消/中止导致的失败不告警（宿主停止或用户取消不算错误）。
 
-### FR-11 Host 状态快照与 Client 信息卡片（P1）
+### FR-11 Host 状态快照与 Client 设置入口（P1）
 
 - Host 通过 `installMemosLifecycle(...).status()` 提供 JSON 安全的内存状态快照（字段见 [05-ui-design.md](./05-ui-design.md) §4）：`active`、`pendingWrites`、`recallsInjected`、`turnsCaptured`、`lastRecallAt`、`lastAddAt`、`lastError`（`area` + 安全 `message`）。快照不写入会话日志，不新增 session 事件类型，不含密钥、URL 或正文。
 - v1 不向 Client 暴露快照：模板的 `sessionProjections` 服务只有 `register`、没有 `stateOf`，Client 侧也未查到投影读取 API（0.4 实测）。实时状态卡留待 P2（Q-03、06 的 V-05）。
-- Client 保持模板机制：普通 TSX 源码、Vite 产物外壳、`dsh.client.inject` 顺序声明、slot `conversation.composer.dock`（`id: 'dsh-memos'`，`order: 5`）、locale 命名空间 `dsh-memos`、仅使用 `--dsw-alias-*` 主题 token、不直接 import 宿主 client 包。
-- 卡片为只读信息卡：胶囊显示 `MemOS`，展开面板说明召回/写回时机、fail-open 行为、配置位置（`cordis.patch.yml`）与日志命名空间（`memos-cloud`）；展示内容为静态说明，不展示、不猜测任何运行状态，不含密钥、Authorization、记忆正文或 URL。
-- 提供中英文文案（`zh`/`en` key 集合一致，内嵌于 `src/client.tsx`）；键盘可展开/收起；窄屏不溢出；遵循模板的暗/亮主题 token。
-- 本版不提供开关切换或配置写入。
+- Client 保持模板机制：普通 TSX 源码、Vite 产物外壳、`dsh.client.inject` 顺序声明（locale / ui-settings / api-remotes）、经 `settings.section`（`id: 'memos'`，`order: 40`）注册设置页（v0.3 增补，见 FR-15）、locale 命名空间 `dsh-memos`、仅使用 `--dsw-alias-*` 主题 token、不直接 import 宿主 client 包。
+- v0.4 按用户要求不再向会话输入框下方添加任何 UI：不注册 `conversation.composer.dock`，不提供折叠胶囊、说明卡片或「打开设置」按钮，也不从 `settingsNavigation` 等入口做跳转。Client 不展示、不猜测任何运行状态，不含密钥、Authorization、记忆正文或 URL。
+- 提供中英文文案（`zh`/`en` key 集合一致，内嵌于 `src/client.tsx`）；设置页键盘可操作；窄屏不溢出；遵循模板的暗/亮主题 token。
+- Client 不提供业务开关切换或直接配置写入（API Key / Base URL 只经 FR-15 的设置页）。
 
 ### FR-12 本地化、详情文档、README 与许可（P1）
 
@@ -209,7 +216,7 @@
 ### FR-13 模板清理（P1）
 
 - 移除演示工具 `memos_ping`、演示 greeting 配置与演示文案；`src/index.ts` 改为导出插件接口并装配生命周期。
-- 更新本地预览 `src/App.tsx`：直接调用 Client 的 `apply()`，渲染与线上一致的 MemOS 信息卡片（无网络请求）。
+- 更新本地预览 `src/App.tsx`：经 `src/preview-host.ts`（模拟 `configForms` / 设置镜像 / `remote.credentials`）调用真实 Client `apply()`，只渲染与线上一致的设置页（无网络请求；v0.4 起不再预览会话卡片）。
 - 更新 `scripts/check.mjs` 的 Host/Client 契约检查：不再检查 `memos_ping`，改为检查真实插件导出（`name`、`inject`、`Config`、`apply`）、事件注册与卸载、Client 模块 id/字典/slot；保持全部检查组通过。
 
 ### FR-14 测试（P1）
@@ -217,9 +224,19 @@
 - 必须把旧包可脱离 DSH 测试的逻辑移植为单元测试（见 06 的测试矩阵），并新增 Host 生命周期测试（fake ctx / fake session / fake client）。
 - `pnpm check` 必须通过；新增 `pnpm test`（vitest）并在 README 记录。
 
+### FR-15 设置页：API Key 与 Base URL（v0.3 增补，P1）
+
+- 通过 `settings.section`（`id: 'memos'`、`order: 40`、`label: () => t('heading')`、`locale: 'dsh-memos'`）注册分区，并以 `configForms.whileServed(['dsh-memos'], …)` 包裹；在 `ctx.inject(['configForms', 'remote', 'remote:credentials'], …)` 内创建控制器并注册，服务撤销或插件卸载时释放所有订阅与注册。
+- 只提供两个可编辑项：**API Key**（密码输入，只写不读，经 `remote.credentials.set(ref, key)` 保存、`unset(ref)` 清除）与 **Base URL**（经 `configForms.get('dsh-memos').mutate(ops, revision)` 的 `set`/`unset` 修改，留空或等于默认地址即回退默认）。`apiKeyEnv` 以及配额、相关度、过滤、标签、超时、重试等其余 29 个字段不在界面编辑。
+- API Key 状态必须区分：未配置、已保存于宿主凭据库（`source === 'file'`）、由宿主环境提供、配置文件中字面 `apiKey` 已设置（禁用密钥输入/清除并提示去 `cordis.patch.yml` 移除）、暂时无法读取；任何状态都不回显密钥；`credentials/reference-updated` 与 `connection/reset` 触发重新查询，`apiKeyEnv` 变化时丢弃旧引用草稿。
+- 草稿模型：「保存」一次提交 Base URL 与待写密钥；先提交配置（带 snapshot revision），宿主拒绝（返回 `false`，如冲突）时不写密钥、保留全部草稿并提示，镜像刷新后可重试；配置成功而密钥写入失败时保留密钥草稿；「放弃更改」丢弃草稿；「清除已保存的密钥」立即 `unset` 并报告结果。
+- 不提供「测试连接」、实时状态展示、业务开关；不向 Client 直接调用 MemOS。
+- 无障碍：原生表单控件与 `<label htmlFor>`、`aria-describedby`、`aria-invalid`、`role="alert"` / `role="status"`、原生 `disabled`；中英文案齐全。
+- 离线测试：`tests/settings-model.spec.ts` 覆盖控制器状态机；`scripts/check.mjs` 的 client contract 覆盖唯一的 `settings.section` 槽位与清理（并断言不注册任何 dock 槽位）；本地预览做交互 QA（详见 05 §6）。
+
 ## 6. 非功能需求（NFR）
 
-- **NFR-01 安全与隐私**：密钥不落盘、不入日志、不入 UI；召回内容标注为不可信只读数据并用 tag-safe JSON 包裹；不采集 system prompt、reasoning、附件二进制与插件注入上下文；只有显式 `allowPublic=true` 才公开写入。
+- **NFR-01 安全与隐私**：密钥不写入插件配置文件（用户经设置页保存时只写入宿主凭据库）、不入日志、不回显于 UI（设置页仅显示是否已配置与来源）；召回内容标注为不可信只读数据并用 tag-safe JSON 包裹；不采集 system prompt、reasoning、附件二进制与插件注入上下文；只有显式 `allowPublic=true` 才公开写入。
 - **NFR-02 性能与超时**：默认单次搜索 ≤ 5s、异步写回 ≤ 5s；召回不阻塞其他会话；写回绝不阻塞模型回合（仅入队）；所有 IO 有界并可在卸载时取消。
 - **NFR-03 可靠性与幂等**：单回合一次写回；单会话 FIFO；单任务失败不拖垮队列；`session/flush` 按会话等待；卸载有界等待。
 - **NFR-04 兼容性**：配置字段名/默认值/语义与旧插件一致；Node 版本与 DSH 0.4 引擎约束一致；Host 产物为 ESM 且可被 `node --check` 解析；Client 产物符合模板模块加载外壳。
@@ -239,8 +256,9 @@
 - **AC-08**：写回请求字段与 04 的映射表逐项一致，包括 `info.integration='deepseek-harness'`、`dsh_origin`、`dsh_tags`、`dsh_agent_preset`、长会话 id 的 sha256 形式。
 - **AC-09**：同一会话写回严格串行、跨会话并行；`session/flush` 仅等待当前会话；卸载时新事件被忽略、在途搜索被取消、写队列在预算内被等待；超时仅告警。
 - **AC-10**：`multiAgentMode=true` 时 `agent_id` 取预设；`presetForSession` 返回 `null` 时回退 `config.agentId`，不读取已移除的 `sessionProjections.stateOf`。
-- **AC-11**：Client 信息卡片在 zh/en 下渲染对应文案，不出现密钥、Authorization 或记忆正文；zh/en key 集合一致且所有 `t('…')` 键都存在；slot（`conversation.composer.dock` / `dsh-memos` / order 5 / label `MemOS`）与模块 id（`@local/dsh-memos`）契约检查通过；`pnpm check` 的 client contract 组验证。
-- **AC-12**：在 DSH 0.4.0-rc.1 上按 06 的步骤加载插件（隔离 profile 优先），Host 激活日志无错误、`/dsh-memos` 配置行出现在 Settings、对话触发召回与写回可用（无 Key 时为清晰的未配置状态）；该条为实机验证项。**截至 2026-12-30 未执行**：需要把包加载进 DSH 实例（改动或新建 profile，属 Q-04），原因与步骤见 06 §6。
+- **AC-11**：Client 在 zh/en 下渲染设置页对应文案，不出现密钥、Authorization 或记忆正文；zh/en key 集合一致且所有字面量 `t('…')` 键都存在；仅注册 `settings.section` 一个槽位（`id: 'memos'` / `order: 40` / label 函数 / locale `dsh-memos`），不注册任何 dock / 输入框槽位；模块 id（`@local/dsh-memos`）契约检查通过；`pnpm check` 的 client contract 组验证。
+- **AC-13（v0.3 增补）**：设置页只暴露 API Key 与 Base URL；密钥只写不读、经宿主凭据服务保存/清除，Base URL 经 `configForms` 按 revision 提交且冲突保留草稿；密钥状态五种来源判定正确；`settings.section` 注册/清理通过契约检查；`tests/settings-model.spec.ts` 27 用例通过；本地预览 QA 通过（真实 DSH GUI 验证仍归 AC-12）。
+- **AC-12**：在 DSH 0.4.0-rc.1 上按 06 的步骤加载插件（隔离 profile 优先），Host 激活日志无错误、`/dsh-memos` 配置行出现在 Settings、对话触发召回与写回可用（无 Key 时为清晰的未配置状态）；该条为实机验证项。**截至 2026-12-30 已在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中完成设置页 GUI 冒烟（v0.3 时还验证了 dock「打开设置」入口）；v0.4 移除 dock 后未重跑；desktop profile 未改动，真实 MemOS 后端的召回/写入未验证（步骤见 06 §6）。**
 
 ## 8. 假设与依赖
 
@@ -255,6 +273,6 @@
 | --- | --- | --- |
 | Q-01 | 包名与插件行 id 是否沿用模板 `@local/dsh-memos` / `dsh-memos`，还是改为发布名（如 `@memtensor/memos-cloud-dsh-plugin` / 行 id `memos-cloud`）？后者影响就地升级旧用户与 Settings 配置命名空间 | 沿用模板；改名另行处理 |
 | Q-02 | 是否需要自动迁移旧插件 `settings.yaml` 的 `memos-cloud` 节（旧 `settings-compat.ts`，需 `yaml` 依赖与 `profileContext`/`configEditor` 服务）？ | v1 不做，P2 备选 |
-| Q-03 | Client 卡片是否满足于信息性说明（v1 已实现），还是需要显示实时状态/快捷开关？ | v1 为信息性说明卡片；实时状态与开关留待 P2 |
+| Q-03 | Client 是否满足于信息性设置页（v1 已实现），还是需要显示实时状态/快捷开关？ | v1 仅设置页（v0.4 起无输入框下方 UI）；实时状态与开关留待 P2 |
 | Q-04 | 是否允许把新插件安装进本机 DSH desktop profile 做实机冒烟（会改动用户 profile 配置）？ | 先隔离 profile，无则请求确认；截至 2026-12-30 未执行任何安装 |
 | Q-05 | 是否需要产出可发布的 tarball/版本号策略与 CHANGELOG？ | v1 仅本地包，版本保持 0.1.0 |

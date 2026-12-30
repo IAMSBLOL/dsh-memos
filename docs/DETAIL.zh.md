@@ -1,1 +1,1 @@
-![输入框下方的 MemOS 云记忆卡片](preview.svg)
+![设置 → MemOS 记忆 设置页](preview.svg)

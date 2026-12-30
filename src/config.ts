@@ -1,5 +1,7 @@
 import { hostSdk } from './sdk-runtime'
 import z from '@deepseek-ai/schemastery'
+// 默认值定义在 defaults.ts，供 Web 设置页与 Host 共用，避免 Web 包导入 Schemastery。
+import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL, DEFAULT_USER_ID } from './defaults'
 import { buildEffectiveFilter, validateFilter } from './core/index'
 import type { JsonObject, MemosInfo } from './core/index'
 import type {
@@ -18,9 +20,6 @@ import {
   optionalString,
 } from './config-validation'
 
-export const DEFAULT_API_KEY_ENV = 'MEMOS_API_KEY'
-export const DEFAULT_BASE_URL = 'https://memos.memtensor.cn/api/openmem/v1'
-export const DEFAULT_USER_ID = 'deepseek-harness-user'
 export const SHORT_TIMEOUT_MS = 5000
 export const MAX_SYNC_ADD_TIMEOUT_MS = 180_000
 

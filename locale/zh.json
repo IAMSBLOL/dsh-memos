@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "MemOS 云记忆",
-    "description": "为 DeepSeek Harness 增加 MemOS 云记忆：每轮对话在首次模型请求前自动召回相关记忆，并作为只读上下文附加给模型；回合完成后由后台队列把对话写回 MemOS。输入框下方提供一张 MemOS 信息卡片。所有记忆请求都是 fail-open 的，API Key（apiKey 或环境变量 MEMOS_API_KEY）与开关在插件配置中设置，插件不内置密钥。",
+    "description": "为 DeepSeek Harness 增加 MemOS 云记忆：每轮对话在首次模型请求前自动召回相关记忆，并作为只读上下文附加给模型；回合完成后由后台队列把对话写回 MemOS。API Key 与 Base URL 请在全局「设置 → MemOS 记忆」中配置；其余召回、同步、过滤与超时参数仍在 cordis.patch.yml 中设置。所有记忆请求都是 fail-open 的，插件不内置密钥。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

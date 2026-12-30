@@ -1,10 +1,21 @@
 .preview {
   /* 仅预览页使用：模拟宿主注入的 DSH 主题 token，真实 DSH 里由应用提供。 */
   --dsw-alias-border-l1: #d0d7de;
+  --dsw-alias-border-l2: #d8dee4;
+  --dsw-alias-border-l3: #d0d7de;
+  --dsw-alias-border-l4: #afb8c1;
   --dsw-alias-bg-layer-1: #ffffff;
   --dsw-alias-bg-layer-2: #f1f3f6;
+  --dsw-alias-bg-layer-3: #ffffff;
   --dsw-alias-label-primary: #1f2328;
   --dsw-alias-label-secondary: #57606a;
+  --dsw-alias-label-tertiary: #6e7781;
+  --dsw-alias-label-error: #cf222e;
+  --dsw-alias-state-error-primary: #cf222e;
+  --dsw-alias-state-success-primary: #1a7f37;
+  --dsw-alias-state-warn-label: #9a6700;
+  --dsw-alias-state-business-primary: #0969da;
+  --dsw-alias-link: #0969da;
   --dsw-alias-brand-primary: #0b7a75;
   min-height: 100vh;
   padding: 32px 20px;
@@ -16,11 +27,17 @@
 
 .preview__bar {
   width: 100%;
-  max-width: 640px;
+  max-width: 720px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.preview__barActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .preview__badge {
@@ -48,24 +65,63 @@
   background: #f6f8fa;
 }
 
-.preview__hint {
-  margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #57606a;
-}
-
-.preview__composer {
-  padding: 14px 16px;
-  border: 1px solid #d0d7de;
-  border-radius: 16px;
+.preview__panel--settings {
+  max-width: 720px;
+  padding: 20px;
   background: #ffffff;
-  box-shadow: 0 1px 2px rgb(31 35 40 / 6%);
 }
 
-.preview__input {
-  margin-bottom: 12px;
-  padding: 8px 4px;
-  color: #8c959f;
-  font-size: 14px;
+.preview__hostBar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px dashed #afb8c1;
+  border-radius: 10px;
+  background: #f6f8fa;
+}
+
+.preview__hostTitle {
+  font-size: 12px;
+  font-weight: 600;
+  color: #57606a;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.preview__hostControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 13px;
+  color: #1f2328;
+}
+
+.preview__hostControls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.preview__hostControls select {
+  padding: 3px 6px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f2328;
+  font: inherit;
+  font-size: 13px;
+}
+
+.preview__hostHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6e7781;
+}
+
+.preview__settingsCard {
+  padding: 4px 8px;
 }

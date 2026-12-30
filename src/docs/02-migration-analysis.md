@@ -106,14 +106,14 @@
 
 ## 7. 实现结果（2026-12-30 回填）
 
-实现与离线验证均已完成（`pnpm typecheck`、`pnpm test` 174 passed / 4 skipped live、`pnpm build`、`pnpm check` 11 组全部通过）；实机加载未执行（见 06 §6）。
+实现与离线验证均已完成（`pnpm typecheck`、`pnpm test` 201 passed / 4 skipped live、`pnpm build`、`pnpm check` 11 组全部通过）；并在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中完成设置页 GUI 冒烟（v0.3 时还验证了会话 dock，见 06 §6；desktop profile 未改动，桩服务召回/写入协议冒烟仍未执行）。v0.3（2026-12-30）新增设置页：`settings.section` 提供 API Key 与 Base URL 两项，控制器在 `src/settings-model.ts`，详见 05 与 01 FR-15；v0.4 按用户要求移除 composer dock 卡片与「打开设置」按钮，Client 只保留设置页。
 
 | 项 | 实现结果 |
 | --- | --- |
 | M-03 / `internal/config` | 保留了 `ctx.on('internal/config', …)` 验证器（与 `this === ctx.fiber` 匹配时调用 `normalizeConfig` 并 `return value`），不依赖其存在；未移植 `settings.register` 与 `settings.yaml` 迁移 |
 | M-11 / `inject` | 新插件 `export const inject = []`；`agentPresets`、`credentials`、`launchEnvironment` 经 `ctx.get` 可选读取 |
-| M-12 / 测试 | vitest 4；10 个 spec 文件（见 06 §4），无任何 `@deepseek-ai/*` 运行时导入；`tests/memos-cloud.contract.spec.ts` 为 live 契约（默认 skip） |
-| M-13 / Client | 未找到 Client 侧投影读取 API（`sessionProjections` 服务仅 `register`/`getProjections*`/`onChanged` 等，无 `stateOf`，也无旧 `wire.view` 客户端读取入口）；v1 Client 为信息性说明卡片（见 05），不含运行状态 |
+| M-12 / 测试 | vitest 4；11 个 spec 文件（见 06 §4），无任何 `@deepseek-ai/*` 运行时导入；`tests/memos-cloud.contract.spec.ts` 为 live 契约（默认 skip） |
+| M-13 / Client | 未找到 Client 侧投影读取 API（`sessionProjections` 服务仅 `register`/`getProjections*`/`onChanged` 等，无 `stateOf`，也无旧 `wire.view` 客户端读取入口）；v0.3 提供设置页管理 API Key 与 Base URL（宿主配置/凭据服务，见 05），不显示实时运行状态；v0.4 按用户要求移除了会话输入框下方的说明卡片（composer dock）与「打开设置」按钮，只保留设置页 |
 | M-16 / 状态观测 | 状态快照在 `src/lifecycle.ts` 内维护并由控制器的 `status()` 返回（未单独建 `src/status.ts`）；不注册 session projection，不新增 session 事件 |
 | 契约文件 | `src/dsh-contracts.ts`（运行时仅常量 + 全部 `interface`/`type`）与 `src/dsh-llm-types.d.ts`（`declare module '@deepseek-ai/dsh-llm/types'`）；未使用 `dsh-contracts.d.ts` 文件名 |
 | 包产物 | `dist/index.js`、`dist/client.js`、`dist/client.js.map`；`locale/*.json`、`icon.svg`、`docs/*` 不在 `dist` 内，由 `exports`/`files` 直接指向包根 |
@@ -125,9 +125,9 @@
 | --- | --- | --- |
 | V-01 | 调用点均有本地回退且被单测覆盖；宿主共享模块解析在离线环境不可用 | 待实机确认 `createRequire` 在桌面宿主内能否解析 `@deepseek-ai/dsh-*` |
 | V-02 | `src/dsh-llm-types.d.ts` 已就位，`tsc --noEmit` 通过 | 待实机确认消息来源不被拒绝 |
-| V-03 | `Config` 的 `~standard.validate` 默认/非法值用例通过（check 的 host contract 组）；`volatile` 包装单测通过 | 待实机确认 Settings 表单与保存热更新 |
+| V-03 | `Config` 的 `~standard.validate` 默认/非法值用例通过（check 的 host contract 组）；`volatile` 包装单测通过；设置页控制器 27 用例与预览 15 步 QA 通过；隔离 DSH 0.4.0-rc.1 Web 实例实测设置导航/设置页渲染、保存（baseURL 写入 `cordis.patch.yml`、API Key 写入宿主凭据库）与清除密钥（v0.3 时还验证了 dock「打开设置」跳转） | 保存后插件配置热更新未单独观测；桌面 profile 未实测；v0.4 移除 dock 后未重跑真实 GUI |
 | V-04 | 实现了 `presetForSession` 优先、`null` 不回退 header；无 `sessionProjections.stateOf` 调用 | 待实机确认返回值 |
-| V-05 | 已确认无 Client 侧投影读取 API；v1 卡片为信息性说明，不伪造状态 | P2 再评估 |
+| V-05 | 已确认无 Client 侧投影读取 API；v0.4 起 Client 仅提供设置页，不展示实时状态也不伪造状态 | P2 再评估 |
 | V-06 | 新插件 `inject = []`，不声明服务依赖 | 待实机确认激活日志无缺失服务告警 |
 | V-07 | 未执行；desktop profile 位于 `C:\Users\17353\.dsh\profiles\desktop`，未改动 | 待执行（隔离 profile 优先） |
 | V-08 | 事件形状按旧代码读取（`turn/end.data.reason.kind` 等），lifecycle 单测用同形夹具 | 待实机触发一轮对话确认 |

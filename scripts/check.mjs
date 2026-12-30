@@ -14,7 +14,6 @@ import vm from 'node:vm';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const PACKAGE_NAME = '@local/dsh-memos';
-const SLOT_NAME = 'conversation.composer.dock';
 const NAMESPACE = 'dsh-memos';
 
 const failures = [];
@@ -77,7 +76,9 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
   assert.equal(pkg.dsh?.client?.platform, 'web');
   assert.equal(pkg.dsh?.client?.immediately, true);
   assert.deepEqual(pkg.dsh?.client?.inject, [
-    '@deepseek-ai/dsh-client-ui-conversation',
+    '@deepseek-ai/dsh-client-locale',
+    '@deepseek-ai/dsh-client-ui-settings',
+    '@deepseek-ai/dsh-api-remotes',
   ]);
   assert.equal(pkg.dependencies?.['@deepseek-ai/schemastery'], '~3.21.0');
   for (const name of ['react', 'react-dom', '@types/react', '@types/react-dom', 'tsdown', 'vite', '@vitejs/plugin-react', 'typescript', 'vitest']) {
@@ -110,6 +111,9 @@ await check('typescript: tsconfig type-checks src and tests without emitting', (
   for (const file of [
     'src/index.ts',
     'src/client.tsx',
+    'src/defaults.ts',
+    'src/settings-model.ts',
+    'src/preview-host.ts',
     'src/main.tsx',
     'src/App.tsx',
     'src/vite-env.d.ts',
@@ -118,6 +122,7 @@ await check('typescript: tsconfig type-checks src and tests without emitting', (
     'tests/helpers.ts',
     'tests/lifecycle.spec.ts',
     'tests/capture.spec.ts',
+    'tests/settings-model.spec.ts',
     'tsdown.config.ts',
     'vite.config.ts',
     'index.html',
@@ -136,7 +141,8 @@ await check('vite: client library build and standard React preview app are wired
   assert.match(viteConfig, /__ModuleLoader__\.load/, 'vite.config.ts should wrap the bundle in the DSH module loader');
   assert.match(read('index.html'), /<script\s+type="module"\s+src="\/src\/main\.tsx"><\/script>/, 'index.html should load src/main.tsx like a standard Vite React app');
   assert.match(read('src/main.tsx'), /createRoot\(document\.getElementById\(['"]root['"]\)!\)/, 'src/main.tsx should mount the preview app');
-  assert.match(read('src/App.tsx'), /from ['"]\.\/client['"]/, 'the preview app should exercise the real src/client.tsx');
+  assert.match(read('src/App.tsx'), /from ['"]\.\/preview-host['"]/, 'the preview app should mount the simulated host');
+  assert.match(read('src/preview-host.ts'), /from ['"]\.\/client['"]/, 'the preview host should exercise the real src/client.tsx');
   const source = read('dist/client.js');
   assert.match(source, /window\.__ModuleLoader__\.load\(/, 'dist/client.js should start with the loader call');
   assert.ok(!/\brequire\(["']react-dom/.test(source), 'dist/client.js must not pull react-dom into the plugin runtime');
@@ -344,7 +350,7 @@ await check('host contract: Config schema, lifecycle registration and cleanup', 
   await cleanups[0]();
 });
 
-await check('client contract: module id, dictionaries, slot registration and cleanup', () => {
+await check('client contract: module id, dictionaries, slot registrations and cleanup', () => {
   let definition;
   const sandbox = {
     window: {
@@ -398,7 +404,37 @@ await check('client contract: module id, dictionaries, slot registration and cle
   const slotCalls = [];
   const injections = [];
   const cleanups = [];
-  const lifetime = { locale: 0, slot: 0, inject: 0 };
+  const lifetime = { locale: 0, sectionInject: 0, sectionSlot: 0, serve: 0 };
+  const credentialsCalls = [];
+  const mirror = {
+    getSnapshot: () => ({
+      status: 'ready',
+      view: { namespaces: [{ ns: NAMESPACE, secrets: [{ path: ['apiKey'], set: false }] }] },
+      error: null,
+    }),
+    subscribe(listener) {
+      assert.equal(typeof listener, 'function');
+      return () => {};
+    },
+    async ensure() {},
+  };
+  const form = {
+    getSnapshot: () => ({
+      status: 'ready',
+      value: { apiKeyEnv: 'MEMOS_API_KEY', baseURL: 'https://memos.memtensor.cn/api/openmem/v1' },
+      base: {},
+      user: {},
+      revision: 1,
+      writable: true,
+    }),
+    subscribe(listener) {
+      assert.equal(typeof listener, 'function');
+      return () => {};
+    },
+    async mutate() {
+      return true;
+    },
+  };
 
   const ctx = {
     effect(callback) {
@@ -406,10 +442,65 @@ await check('client contract: module id, dictionaries, slot registration and cle
       assert.equal(
         typeof dispose,
         'function',
-        'locale registration must return a disposer',
+        'every effect setup must return a disposer',
       );
       cleanups.push(dispose);
       return dispose;
+    },
+    on(name, listener) {
+      assert.equal(name, 'connection/reset');
+      assert.equal(typeof listener, 'function');
+      return () => {};
+    },
+    inject(deps, callback) {
+      assert.deepEqual(
+        [...deps].sort(),
+        ['configForms', 'remote', 'remote:credentials'],
+        'settings page should wait for configForms, remote and the credentials namespace',
+      );
+      callback(ctx);
+      return () => {};
+    },
+    configForms: {
+      get(entryId) {
+        assert.equal(entryId, NAMESPACE);
+        return form;
+      },
+      describe() {
+        return mirror;
+      },
+      whileServed(namespaces, register) {
+        assert.deepEqual([...namespaces], [NAMESPACE]);
+        const dispose = register(new Set([NAMESPACE]));
+        assert.equal(typeof dispose, 'function', 'whileServed register must return a disposer');
+        return () => {
+          lifetime.serve += 1;
+          dispose();
+        };
+      },
+    },
+    remote: {
+      credentials: {
+        async describe(refs) {
+          credentialsCalls.push(['describe', [...refs]]);
+          const value = {};
+          for (const ref of refs) value[ref] = { configured: false, writable: true };
+          return { ok: true, value };
+        },
+        async set(ref, value) {
+          credentialsCalls.push(['set', ref, value]);
+          return { ok: true, value: undefined };
+        },
+        async unset(ref) {
+          credentialsCalls.push(['unset', ref]);
+          return { ok: true, value: undefined };
+        },
+      },
+      $on(event, listener) {
+        assert.equal(event, 'credentials/reference-updated');
+        assert.equal(typeof listener, 'function');
+        return () => {};
+      },
     },
     locale: {
       register(ns, locale, dict) {
@@ -432,15 +523,18 @@ await check('client contract: module id, dictionaries, slot registration and cle
     },
     slots: {
       inject(key, callback) {
-        assert.equal(key, SLOT_NAME);
+        assert.equal(key, 'settings.section', `unexpected slot declaration: ${key}`);
         const dispose = callback();
         assert.equal(
           typeof dispose,
           'function',
           'slot registration must return a disposer',
         );
+        let released = false;
         const outer = () => {
-          lifetime.inject += 1;
+          if (released) return;
+          released = true;
+          lifetime.sectionInject += 1;
           dispose();
         };
         injections.push(outer);
@@ -448,8 +542,9 @@ await check('client contract: module id, dictionaries, slot registration and cle
       },
       register(options, component) {
         slotCalls.push({ options, component });
+        assert.equal(options.name, 'settings.section', `unexpected slot registration: ${options.name}`);
         return () => {
-          lifetime.slot += 1;
+          lifetime.sectionSlot += 1;
         };
       },
     },
@@ -487,20 +582,22 @@ await check('client contract: module id, dictionaries, slot registration and cle
   assert.equal(
     slotCalls.length,
     1,
-    'client plugin should register exactly one slot occupant',
+    'client plugin should register only the settings section (no composer dock UI)',
   );
-  const [slot] = slotCalls;
-  assert.equal(slot.options.name, SLOT_NAME);
-  assert.equal(slot.options.id, NAMESPACE);
-  assert.equal(slot.options.order, 5);
-  assert.equal(slot.options.label, 'MemOS');
-  assert.equal(typeof slot.component, 'function', 'slot occupant must be a component function');
+  const sectionSlot = slotCalls.find((call) => call.options.name === 'settings.section');
+  assert.ok(sectionSlot, 'settings.section must be registered when the host serves configForms');
+  assert.equal(sectionSlot.options.id, 'memos');
+  assert.equal(sectionSlot.options.order, 40);
+  assert.equal(typeof sectionSlot.options.label, 'function', 'settings nav label must follow the active locale');
+  assert.equal(sectionSlot.options.locale, NAMESPACE);
+  assert.equal(typeof sectionSlot.component, 'function', 'settings page must be a component function');
 
   for (const dispose of cleanups) dispose();
   assert.equal(lifetime.locale, 2, 'locale effects must release both dictionaries');
+  assert.equal(lifetime.serve, 1, 'whileServed effect must be released');
   for (const dispose of injections) dispose();
-  assert.equal(lifetime.inject, 1, 'slot injection must be released');
-  assert.equal(lifetime.slot, 1, 'slot registration must be released with its injection');
+  assert.equal(lifetime.sectionInject, 1, 'settings slot injection must be released');
+  assert.equal(lifetime.sectionSlot, 1, 'settings registration must be released with its injection');
 });
 
 await check('repository: tests, provenance, license and docs are present', () => {
@@ -511,6 +608,7 @@ await check('repository: tests, provenance, license and docs are present', () =>
     'tests/capture.spec.ts',
     'tests/config.spec.ts',
     'tests/recall.spec.ts',
+    'tests/settings-model.spec.ts',
     'tests/payloads.spec.ts',
     'tests/memos-cloud.contract.spec.ts',
     'tests/core/filter.spec.ts',

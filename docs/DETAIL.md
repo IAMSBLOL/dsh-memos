@@ -1,1 +1,1 @@
-![MemOS memory card below the composer](preview.svg)
+![The MemOS Memory section in Settings](preview.svg)

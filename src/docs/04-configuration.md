@@ -1,7 +1,8 @@
 # 04 · 配置参考
 
-> 版本：v0.2（实现后修订）· 2026-12-30
+> 版本：v0.3（新增设置界面）· 2026-12-30
 > 配置 schema 自旧包 `@memtensor/memos-cloud-dsh-plugin@0.1.3` 继承，字段名、默认值与约束不变；行为变化见 [02-migration-analysis.md](./02-migration-analysis.md)。
+> v0.3 起，DSH 设置中提供 `设置 → MemOS` 分区，可直接配置 **API Key** 与 **Base URL**（见 §1.1 与 [05-ui-design.md](./05-ui-design.md)）；其余字段仍在 `cordis.patch.yml` 中配置。
 
 ## 1. 配置入口与形态
 
@@ -19,6 +20,22 @@
 
   `apply: false` 含义：该行在配置中心登记但暂不启用；验证阶段保持 `apply: false`，确认后再改为启用（见 [06-test-plan.md](./06-test-plan.md)）。键 `apiKey` 支持字面值或凭据引用（`env:VAR`、`file:...` 等宿主支持形式）。
 - **活配置**：宿主以 `Config`（`RuntimeConfig`，schemastery `volatile` 包装）传入；插件每次使用时经 `configSnapshot → normalizeConfig` 求值，因此保存设置后无需重启。
+
+### 1.1 设置界面（v0.3 新增）
+
+DSH 的 **设置 → MemOS** 分区由插件的 `settings.section` 槽位提供，只暴露两个配置项，其余 29 个字段与 `apiKeyEnv` 仍只在 `cordis.patch.yml` 中配置：
+
+| 界面项 | 对应配置/存储 | 写入方式 |
+| --- | --- | --- |
+| API Key | 宿主凭据库中引用名为 `apiKeyEnv`（默认 `MEMOS_API_KEY`）的条目 | `remote.credentials.set(ref, key)` 写入，`unset(ref)` 清除；不写入 `cordis.patch.yml`，不进入 `Config` 的 `apiKey` 字段 |
+| Base URL | `Config.baseURL` | `configForms.get('dsh-memos').mutate([...], revision)`，通过 `set` 写入用户层覆盖、通过 `unset` 回退默认；修改后热生效 |
+
+- **解析顺序不变**（见 §3）：`Config.apiKey` 字面值 > 宿主凭据（设置页写入的即此项）> 启动环境变量。若设置文件中已直接写有 `apiKey`，设置页会识别设置镜像的 `secrets`（`path: ['apiKey']` 且 `set: true`）并提示：字面 `apiKey` 优先级更高，需先在 `cordis.patch.yml` 中移除它，设置页的密钥输入与清除才会启用。
+- **密钥只写不读**：设置页只显示密钥状态（未配置 / 已保存于宿主凭据库 / 由宿主环境提供 / 字面 `apiKey` 已设置 / 暂时无法读取）与凭据引用名，从不回显已保存的密钥；输入框只承载“待保存的新密钥”，保存成功后清空。来源由 `remote.credentials.describe([ref])` 返回的 `configured` / `source` / `writable` 推导：`source === 'file'` 视为“已保存”，其他来源视为“由宿主环境提供”。
+- **Base URL 输入规则**：界面可留空（表示使用默认地址 `https://memos.memtensor.cn/api/openmem/v1`）；保存时去首尾空白与末尾斜杠，必须是 `http://` 或 `https://` 地址且不含查询串/片段；规范化后等于默认地址则提交 `unset`，否则 `set`。只读配置下禁用输入并提示。
+- **保存与冲突**：Base URL 与待写密钥在同一次「保存」中提交；先以读取时的 `revision` 提交 Base URL 的 `mutate`，若宿主拒绝（如配置已在别处修改）则不写密钥、保留全部草稿并提示，宿主镜像刷新后可重试；Base URL 成功后若密钥写入失败，Base URL 已保存、密钥草稿保留。清除已保存的密钥是独立动作，立即 `unset`。
+- **唯一入口**：本设置页即唯一配置界面；v0.4 按用户要求移除了会话输入框下方的 MemOS 卡片与「打开设置」按钮，其他字段与 `apiKeyEnv` 仍通过 `cordis.patch.yml` 配置。
+- 设置页不提供「测试连接」、不展示实时运行状态、不提供业务开关；这些维持 v1 范围（见 [05-ui-design.md](./05-ui-design.md) §8）。
 
 ## 2. 字段参考
 
@@ -94,7 +111,7 @@
 3. **启动环境变量**：`launchEnvironment.get(apiKeyEnv)?.value`。
 4. 无可用值 → 视为未配置（`configured=false`）：召回与写回都跳过，不发起请求，不产生告警噪音。
 
-所有解析失败（例如凭据宿主不可用）都必须 fail-open 并去重告警；任何状态、日志与卡片都不显示密钥内容。
+所有解析失败（例如凭据宿主不可用）都必须 fail-open 并去重告警；任何状态、日志与设置页都不显示密钥内容（设置页只展示是否已配置及来源）。
 
 ## 4. 运行期校验与归一化
 
@@ -105,7 +122,7 @@
   - `filter` 做 JSON 值与有限数校验；`info` 做键值校验；数组做非空白校验；
   - 派生 `userId`、`baseURL` 与超时值（见 §2.3）。
 - 校验失败时：跳过对应能力（召回/写回均不可用），记录一次 `warnOnce('config', …)`，错误消息形如 `MemOS config skipped: <原因>`；不通过抛出异常阻断宿主。
-- **宿主内置启动校验**：`Config` 仍带有 `role('secret')` / `role('credential-ref')` 标记，宿主配置编辑器据此渲染掩码/凭据选择控件（离线单测与 `~standard.validate` 通过；真实 Settings 表单行为待实机验证，见 02 的 V-03）。
+- **宿主内置启动校验**：`Config` 仍带有 `role('secret')` / `role('credential-ref')` 标记（离线单测与 `~standard.validate` 通过；真实宿主通用表单的行为待实机验证，见 06 的 V-03）。插件自己的「设置 → MemOS」分区不渲染宿主通用表单，只提供 API Key 与 Base URL 两项（见 §1.1）。
 
 ## 5. 热更新语义
 
@@ -163,7 +180,7 @@ config:
 
 ## 8. 安全提示
 
-- 不要把 `apiKey` 的字面值提交到版本库；使用 `env:` 或凭据引用形式，并确保环境变量仅在运行环境可见。
+- 不要把 `apiKey` 的字面值提交到版本库；优先在「设置 → MemOS」中保存（进入宿主凭据库，不落配置文件），或使用 `env:` / 凭据引用形式，并确保环境变量仅在运行环境可见。字面 `apiKey` 写进 `cordis.patch.yml` 后仍会被解析且优先级最高，但它不在设置页管理，需手工维护。
 - `filter` / `info` / `tags` 会被发送到 MemOS 服务端，不要放本地路径、密码等敏感信息。
-- 日志、Host 状态快照与 Client 卡片一律不输出密钥、`Authorization` 头、完整请求 URL、记忆正文或用户输入原文；详见 [05-ui-design.md](./05-ui-design.md)。
+- 日志、Host 状态快照与设置页一律不输出已保存的密钥、`Authorization` 头或记忆正文；设置页仅显示“当前生效地址”（Base URL，非密钥）。详见 [05-ui-design.md](./05-ui-design.md)。
 - 写回内容包含会话消息（受 `includeAssistant` / `includeToolMemory` 控制），请确认目标 MemOS 租户的数据范围与合规要求。
