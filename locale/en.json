@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Memos",
+    "description": "Adds a Memos button under the chat composer; selecting it expands or collapses a short note card that explains the template, and the memos_ping tool returns the configured greeting. Open-state is kept only in the current tab. Notes are not saved yet; this bundle is a starter template.",
+    "detail": "docs/DETAIL.md"
+  }
+}

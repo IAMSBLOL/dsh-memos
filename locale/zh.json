@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Memos 备忘",
+    "description": "在聊天输入框下方添加 Memos 按钮（中英文界面都显示 Memos），点击即可展开或收起一张介绍模板的便签卡片；同时提供 memos_ping 工具，返回配置里的问候语。卡片只在当前页面记住展开状态，目前不会保存便签内容，这是一个入门模板。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
