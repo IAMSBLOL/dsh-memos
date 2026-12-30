@@ -2,7 +2,7 @@
 /**
  * dsh-memos 的零框架自检脚本：只依赖 Node 与已安装的 @deepseek-ai/schemastery。
  * 用法：pnpm check（先 tsc 类型检查，再用 tsdown 打包 Host、Vite 打包 Client，最后静态检查并冒烟测试 dist/ 产物）；
- * 也可以先 pnpm build，再直接运行 node scripts/check.mjs。
+ * 也可以先 pnpm build 再运行 node scripts/check.mjs，或单独 pnpm test 跑离线单元测试（vitest）。
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -71,7 +71,7 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
   assert.equal(pkg.version, '0.1.0');
   assert.equal(pkg.private, true);
   assert.equal(pkg.type, 'module');
-  assert.equal(pkg.license, 'UNLICENSED');
+  assert.equal(pkg.license, 'Apache-2.0');
   assert.equal(pkg.engines?.dsh, '^0.4.0-rc.1');
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml');
   assert.equal(pkg.dsh?.client?.platform, 'web');
@@ -80,30 +80,16 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
     '@deepseek-ai/dsh-client-ui-conversation',
   ]);
   assert.equal(pkg.dependencies?.['@deepseek-ai/schemastery'], '~3.21.0');
-  assert.ok(
-    typeof pkg.devDependencies?.typescript === 'string' &&
-      pkg.devDependencies.typescript.length > 0,
-    'typescript must be a devDependency',
-  );
-  assert.ok(
-    typeof pkg.devDependencies?.['@types/react'] === 'string' &&
-      pkg.devDependencies['@types/react'].length > 0,
-    '@types/react must be a devDependency',
-  );
-  assert.ok(
-    typeof pkg.devDependencies?.['@types/react-dom'] === 'string' &&
-      pkg.devDependencies['@types/react-dom'].length > 0,
-    '@types/react-dom must be a devDependency (for the Vite preview app)',
-  );
-  for (const name of ['react', 'react-dom', 'tsdown', 'vite', '@vitejs/plugin-react']) {
+  for (const name of ['react', 'react-dom', '@types/react', '@types/react-dom', 'tsdown', 'vite', '@vitejs/plugin-react', 'typescript', 'vitest']) {
     assert.ok(
       typeof pkg.devDependencies?.[name] === 'string' &&
         pkg.devDependencies[name].length > 0,
-      `${name} must be a devDependency (types, bundling and local preview only; plugin runtime comes from DSH)`,
+      `${name} must be a devDependency (types, tests, bundling and local preview only; plugin runtime comes from DSH)`,
     );
   }
   assert.equal(pkg.scripts?.dev, 'vite');
   assert.equal(pkg.scripts?.build, 'tsdown && vite build');
+  assert.equal(pkg.scripts?.test, 'vitest run');
   assert.equal(pkg.scripts?.typecheck, 'tsc -p tsconfig.json');
   assert.equal(
     pkg.scripts?.check,
@@ -111,21 +97,27 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
   );
 });
 
-await check('typescript: tsconfig type-checks ordinary TSX sources without emitting', () => {
+await check('typescript: tsconfig type-checks src and tests without emitting', () => {
   const tsconfig = JSON.parse(read('tsconfig.json'));
   const options = tsconfig.compilerOptions ?? {};
   assert.equal(options.strict, true);
   assert.equal(options.jsx, 'react-jsx');
   assert.equal(options.noEmit, true);
+  assert.equal(options.allowImportingTsExtensions, true);
   assert.equal(options.rootDir, undefined, 'tsc must not emit; tsdown and Vite own dist/');
   assert.equal(options.outDir, undefined, 'tsc must not emit; tsdown and Vite own dist/');
-  assert.deepEqual(tsconfig.include, ['src']);
+  assert.deepEqual(tsconfig.include, ['src', 'tests']);
   for (const file of [
     'src/index.ts',
     'src/client.tsx',
     'src/main.tsx',
     'src/App.tsx',
     'src/vite-env.d.ts',
+    'src/lifecycle.ts',
+    'src/config.ts',
+    'tests/helpers.ts',
+    'tests/lifecycle.spec.ts',
+    'tests/capture.spec.ts',
     'tsdown.config.ts',
     'vite.config.ts',
     'index.html',
@@ -176,6 +168,8 @@ await check('manifest: exports and files cover every runtime file', () => {
     'docs/preview.svg',
     'icon.svg',
     'README.md',
+    'LICENSE',
+    'LICENSE-NOTE.md',
   ]) {
     assert.ok(coveredByFiles(file), `${file} is not packaged by "files"`);
   }
@@ -218,8 +212,8 @@ await check('metadata: bilingual locale meta and single-image detail docs', () =
       `${file}: meta.description should explain the feature and its limits`,
     );
     assert.ok(
-      meta.description.includes('memos_ping'),
-      `${file}: meta.description should name the memos_ping tool`,
+      meta.description.includes('MemOS'),
+      `${file}: meta.description should name MemOS`,
     );
     assert.ok(
       typeof meta.detail === 'string' && meta.detail.endsWith('.md'),
@@ -241,14 +235,6 @@ await check('metadata: bilingual locale meta and single-image detail docs', () =
     );
   }
   assert.notEqual(locales.en.meta.title, locales.zh.meta.title);
-  assert.ok(
-    locales.en.meta.description.includes('Memos'),
-    'en description should name the Memos button',
-  );
-  assert.ok(
-    locales.zh.meta.description.includes('Memos 按钮'),
-    'zh description should name the Memos button',
-  );
 });
 
 await check('artwork: icon and preview satisfy SVG constraints', () => {
@@ -262,7 +248,7 @@ await check('artwork: icon and preview satisfy SVG constraints', () => {
     /<svg\b[^>]*\bwidth="36"[^>]*\bheight="36"[^>]*\bviewBox="0 0 36 36"/,
   );
   assert.match(icon, /<\/svg>\s*$/);
-  assertNoActiveSvg(icon, 'icon.svg');
+  assertNoSvg(icon, 'icon.svg');
 
   const preview = read('docs/preview.svg');
   assert.ok(
@@ -274,10 +260,10 @@ await check('artwork: icon and preview satisfy SVG constraints', () => {
     /<svg\b[^>]*\bwidth="640"[^>]*\bheight="360"[^>]*\bviewBox="0 0 640 360"/,
   );
   assert.match(preview, /<\/svg>\s*$/);
-  assertNoActiveSvg(preview, 'docs/preview.svg');
+  assertNoSvg(preview, 'docs/preview.svg');
 });
 
-await check('host contract: Config schema, memos_ping tool and cleanup', async () => {
+await check('host contract: Config schema, lifecycle registration and cleanup', async () => {
   let mod;
   try {
     mod = await import(pathToFileURL(join(root, 'dist/index.js')).href);
@@ -289,10 +275,8 @@ await check('host contract: Config schema, memos_ping tool and cleanup', async (
     );
   }
   assert.equal(mod.name, 'dsh-memos');
-  assert.ok(
-    Array.isArray(mod.inject) && mod.inject.includes('tools'),
-    'Host plugin must inject tools',
-  );
+  assert.ok(Array.isArray(mod.inject), 'Host plugin must export an inject array');
+  assert.deepEqual(mod.inject, [], 'Host plugin needs no injected services in v1');
   assert.equal(typeof mod.apply, 'function', 'Host plugin must export apply()');
 
   const schema = mod.Config;
@@ -305,18 +289,31 @@ await check('host contract: Config schema, memos_ping tool and cleanup', async (
 
   const valid = await standard.validate({});
   assert.ok(!valid.issues, 'default config must validate');
-  const config = valid.value;
-  assert.equal(typeof config.greeting, 'string');
-  assert.ok(config.greeting.length > 0, 'default greeting must not be empty');
-  const invalid = await standard.validate({ greeting: 123 });
+  const invalid = await standard.validate({ recallEnabled: 'not-a-boolean' });
   assert.ok(
     invalid.issues && invalid.issues.length > 0,
-    'greeting must reject non-string values',
+    'recallEnabled must reject non-boolean values',
+  );
+  const outOfRange = await standard.validate({ searchRetries: 99 });
+  assert.ok(
+    outOfRange.issues && outOfRange.issues.length > 0,
+    'searchRetries must be bounded by the schema',
   );
 
+  const listeners = new Map();
   const cleanups = [];
-  const state = { tool: undefined, removed: 0 };
   const ctx = {
+    on(name, listener, options) {
+      const entries = listeners.get(name) ?? [];
+      const entry = { listener, options };
+      entries.push(entry);
+      listeners.set(name, entries);
+      return () => {
+        const list = listeners.get(name) ?? [];
+        const index = list.indexOf(entry);
+        if (index >= 0) list.splice(index, 1);
+      };
+    },
     effect(callback) {
       const dispose = callback();
       assert.equal(
@@ -327,36 +324,24 @@ await check('host contract: Config schema, memos_ping tool and cleanup', async (
       cleanups.push(dispose);
       return dispose;
     },
-    tools: {
-      register(tool) {
-        state.tool = tool;
-        return () => {
-          state.removed += 1;
-        };
-      },
-    },
+    get() { return undefined; },
+    logger() { return { warn() {} }; },
   };
 
-  mod.apply(ctx, config);
+  mod.apply(ctx, valid.value);
   assert.equal(cleanups.length, 1, 'Host plugin should register exactly one effect');
-  assert.equal(state.tool?.name, 'memos_ping');
-  assert.equal(state.tool.parameters?.type, 'object');
-  assert.equal(state.tool.output?.schema?.type, 'object');
-  assert.equal(typeof state.tool.output.render, 'function');
-  assert.equal(typeof state.tool.execute, 'function');
+  const preStep = listeners.get('agent/pre-step') ?? [];
+  assert.equal(preStep.length, 1, 'Host plugin should register one agent/pre-step listener');
+  assert.equal(preStep[0].options?.prepend, true, 'agent/pre-step must be registered with { prepend: true }');
+  assert.equal((listeners.get('session/event') ?? []).length, 1);
+  assert.equal((listeners.get('session/flush') ?? []).length, 1);
+  assert.equal((listeners.get('internal/config') ?? []).length, 1);
 
-  const result = await state.tool.execute({});
-  assert.deepEqual(result, { message: config.greeting });
-  const blocks = state.tool.output.render({}, result);
-  assert.ok(
-    Array.isArray(blocks) && blocks.length === 1,
-    'render should return one content block',
-  );
-  assert.equal(blocks[0].type, 'text');
-  assert.equal(blocks[0].text, config.greeting);
-
-  for (const dispose of cleanups) dispose();
-  assert.equal(state.removed, 1, 'cleanup must unregister the tool');
+  await cleanups[0]();
+  assert.equal((listeners.get('agent/pre-step') ?? []).length, 0, 'cleanup must unregister agent/pre-step');
+  assert.equal((listeners.get('session/event') ?? []).length, 0, 'cleanup must unregister session/event');
+  assert.equal((listeners.get('session/flush') ?? []).length, 0, 'cleanup must unregister session/flush');
+  await cleanups[0]();
 });
 
 await check('client contract: module id, dictionaries, slot registration and cleanup', () => {
@@ -508,7 +493,7 @@ await check('client contract: module id, dictionaries, slot registration and cle
   assert.equal(slot.options.name, SLOT_NAME);
   assert.equal(slot.options.id, NAMESPACE);
   assert.equal(slot.options.order, 5);
-  assert.equal(slot.options.label, 'Memos');
+  assert.equal(slot.options.label, 'MemOS');
   assert.equal(typeof slot.component, 'function', 'slot occupant must be a component function');
 
   for (const dispose of cleanups) dispose();
@@ -517,6 +502,43 @@ await check('client contract: module id, dictionaries, slot registration and cle
   assert.equal(lifetime.inject, 1, 'slot injection must be released');
   assert.equal(lifetime.slot, 1, 'slot registration must be released with its injection');
 });
+
+await check('repository: tests, provenance, license and docs are present', () => {
+  assert.equal(pkg.devDependencies?.vitest?.length > 0, true);
+  for (const file of [
+    'tests/helpers.ts',
+    'tests/lifecycle.spec.ts',
+    'tests/capture.spec.ts',
+    'tests/config.spec.ts',
+    'tests/recall.spec.ts',
+    'tests/payloads.spec.ts',
+    'tests/memos-cloud.contract.spec.ts',
+    'tests/core/filter.spec.ts',
+    'tests/core/memos-client.spec.ts',
+    'tests/core/payloads.spec.ts',
+    'tests/core/recall-projection.spec.ts',
+    'src/core/README.md',
+    'src/core/index.ts',
+    'src/core/memos-client.ts',
+    'LICENSE',
+    'LICENSE-NOTE.md',
+  ]) {
+    assert.ok(exists(file), `missing repository file ${file}`);
+  }
+  const readme = read('README.md');
+  assert.ok(readme.includes('## 实机冒烟'), 'README.md must document live smoke testing');
+  const coreReadme = read('src/core/README.md');
+  assert.ok(coreReadme.includes('Apache-2.0'), 'src/core/README.md must state the upstream license');
+  assert.ok(coreReadme.includes('packages/core'), 'src/core/README.md must name the upstream source');
+  const license = read('LICENSE');
+  assert.ok(license.includes('Apache License') && license.includes('Version 2.0'), 'LICENSE must be the Apache-2.0 text');
+  const note = read('LICENSE-NOTE.md');
+  assert.ok(note.includes('Apache-2.0'), 'LICENSE-NOTE.md must state the license of inlined code');
+});
+
+function assertNoSvg(svg, label) {
+  assertNoActiveSvg(svg, label);
+}
 
 console.log('');
 if (failures.length > 0) {

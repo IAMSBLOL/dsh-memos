@@ -1,1 +1,1 @@
-![输入框下方的备忘录卡片](preview.svg)
+![输入框下方的 MemOS 云记忆卡片](preview.svg)

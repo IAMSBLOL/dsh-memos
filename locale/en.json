@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Memos",
-    "description": "Adds a Memos button under the chat composer; selecting it expands or collapses a short note card that explains the template, and the memos_ping tool returns the configured greeting. Open-state is kept only in the current tab. Notes are not saved yet; this bundle is a starter template.",
+    "title": "MemOS Memory",
+    "description": "Adds MemOS cloud memory to DeepSeek Harness: before the first model step of each turn, relevant memories are recalled and attached as read-only context, and completed turns are saved back in the background. A MemOS info card sits under the chat composer. Memory calls are fail-open and configured in the plugin config (apiKey or the MEMOS_API_KEY environment variable); no API key is bundled.",
     "detail": "docs/DETAIL.md"
   }
 }

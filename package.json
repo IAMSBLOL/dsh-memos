@@ -2,8 +2,8 @@
   "name": "@local/dsh-memos",
   "version": "0.1.0",
   "private": true,
-  "description": "Minimal full-stack DSH plugin template in TypeScript: a configurable memos_ping tool and a Vite + React Memos card under the composer.",
-  "license": "UNLICENSED",
+  "description": "MemOS cloud memory plugin for DeepSeek Harness 0.4: recalls relevant memories before each turn and saves completed turns to MemOS in the background.",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
@@ -19,11 +19,14 @@
     "locale/*.json",
     "docs",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "LICENSE-NOTE.md"
   ],
   "scripts": {
     "dev": "vite",
     "build": "tsdown && vite build",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json && tsdown && vite build && node scripts/check.mjs"
   },
@@ -46,6 +49,7 @@
     "@deepseek-ai/schemastery": "~3.21.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
@@ -53,6 +57,7 @@
     "react-dom": "^19.3.1",
     "tsdown": "^0.23.13",
     "typescript": "^7.1.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^4.1.8"
   }
 }

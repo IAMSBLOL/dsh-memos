@@ -9,6 +9,7 @@
  * `@deepseek-ai/dsh-client-ui-react`）。
  *
  * 文案通过 `locale` 服务注册，卡片挂在会话输入框下方的 dock 槽位。
+ * 卡片是纯信息性的（v1 不展示实时状态），展开状态只保存在当前页面。
  */
 import { useId, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';
@@ -54,28 +55,28 @@ const NAMESPACE = 'dsh-memos';
 const SLOT = 'conversation.composer.dock';
 const ORDER = 5;
 
-/** 英文界面与中文界面各 7 个 key；两套字典必须保持相同的 key 集合。 */
+/** Both dictionaries keep the same key set; `scripts/check.mjs` verifies it at build time. */
 const en = {
-  trigger: 'Memos',
-  triggerTitleOpen: 'Hide the memos card',
-  triggerTitleClosed: 'Show the memos card',
-  badge: 'Plugin template',
-  heading: 'Memos',
-  body: 'This card comes from the dsh-memos template. It registers a Web slot, follows the app language, and keeps its open state in this tab.',
-  note: 'Notes are not saved yet. Click Memos again to collapse the card.',
+  trigger: 'MemOS',
+  triggerTitleOpen: 'Hide the MemOS card',
+  triggerTitleClosed: 'Show the MemOS card',
+  badge: 'Cloud memory',
+  heading: 'MemOS memory',
+  body: 'Before the first model step of each turn, dsh-memos recalls relevant memories from MemOS and attaches them as read-only context. Completed turns are saved back in the background.',
+  note: 'Recalls and saves are fail-open: memory outages never block the model. Configure the API key, recall, and sync in cordis.patch.yml; activity is logged under "memos-cloud".',
 } satisfies Record<string, string>;
 
 type DictKey = keyof typeof en;
 
 // 中文文案少一个 key 或多一个拼错的 key，tsc 都会报错。
 const zh: Record<DictKey, string> = {
-  trigger: 'Memos',
-  triggerTitleOpen: '收起 Memos 卡片',
-  triggerTitleClosed: '展开 Memos 卡片',
-  badge: '插件模板',
-  heading: 'Memos',
-  body: '这张卡片来自 dsh-memos 模板：它注册了一个 Web 槽位，跟随界面语言切换文案，并且只在当前页面保存展开状态。',
-  note: '目前还不会保存便签内容；再次点击“Memos”即可收起卡片。',
+  trigger: 'MemOS',
+  triggerTitleOpen: '收起 MemOS 卡片',
+  triggerTitleClosed: '展开 MemOS 卡片',
+  badge: '云记忆',
+  heading: 'MemOS 记忆',
+  body: '每轮对话在首次模型请求前，dsh-memos 会从 MemOS 召回相关记忆，作为只读上下文附加给模型；回合完成后，对话内容会由后台队列写回 MemOS。',
+  note: '召回与写入都是 fail-open 的：记忆服务异常不会阻塞模型。API Key、召回与同步参数在 cordis.patch.yml 中配置，运行日志记录在 "memos-cloud" 命名空间下。',
 };
 
 /** `scripts/check.mjs` 会在运行时校验两套字典的 key 集合完全一致。 */
@@ -275,7 +276,7 @@ export function apply(ctx: MemosClientContext): void {
   // slots 服务会把注册挂到调用方 fiber 上，卸载插件时会自动撤销。
   ctx.slots.inject(SLOT, () =>
     ctx.slots.register(
-      { name: SLOT, id: NAMESPACE, order: ORDER, label: 'Memos' },
+      { name: SLOT, id: NAMESPACE, order: ORDER, label: 'MemOS' },
       MemosDock,
     ),
   );
