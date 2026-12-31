@@ -1,12 +1,12 @@
-import { createUserMessage, type UserMessage } from './helpers'
+import { createUserMessage, type UserMessage } from '../helpers'
 import { describe, expect, it } from 'vitest'
 import {
   createRecallMessage,
   extractDirectUserQuery,
   insertRecallBeforeDirectUser,
   projectRecall,
-} from '../src/recall.ts'
-import { stringifyTagSafeJson } from '../src/core/index'
+} from '../../src/host/recall.ts'
+import { stringifyTagSafeJson } from '../../src/host/core/index'
 
 const directUser = (text: string, extraText?: string): UserMessage => createUserMessage({
   source: { kind: 'user' },

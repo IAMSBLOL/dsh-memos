@@ -1,6 +1,6 @@
 /**
  * MemOS 设置页的纯逻辑控制器：不依赖 React，也不导入 Host 运行时，
- * 因此可以直接在 Node 里用 vitest 覆盖全部交互路径（见 tests/settings-model.spec.ts）。
+ * 因此可以直接在 Node 里用 vitest 覆盖全部交互路径（见 tests/client/settings-model.spec.ts）。
  *
  * 控制器只读写两样东西：
  * - 设置命名空间 `dsh-memos` 的 `baseURL` 字段（通过宿主 ConfigForm，草稿 + 单次原子 mutate）；
@@ -9,7 +9,7 @@
  * 其余 29 个调优字段、字面 `apiKey` 与 `apiKeyEnv` 本身都不在界面上编辑，
  * 它们继续由 cordis.patch.yml 管理；字面 `apiKey` 是否存在只从设置镜像的 secrets 标志判断。
  */
-import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL } from './defaults.ts';
+import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL } from '../shared/defaults.ts';
 
 /** 宿主设置命名空间、凭据引用默认前缀与插件入口 id。 */
 export const SETTINGS_NAMESPACE = 'dsh-memos';

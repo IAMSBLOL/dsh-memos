@@ -4,9 +4,9 @@ import {
   createUserMessage,
   type ToolResultMessage,
   type SessionEvent,
-} from './helpers'
+} from '../helpers'
 import { describe, expect, it } from 'vitest'
-import { captureTurn, readSessionEvents } from '../src/capture.ts'
+import { captureTurn, readSessionEvents } from '../../src/host/capture.ts'
 
 // Fixture positions are admitted here; old hosts do not export SessionSeq().
 const seq = (value: number): SessionEvent['seq'] => value as SessionEvent['seq']

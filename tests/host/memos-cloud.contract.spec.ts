@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeConfig } from '../src/config.ts'
-import { MemosClient, MemosClientError } from '../src/core/index'
-import { buildSearchPayload } from '../src/payloads.ts'
-import type { Config } from '../src/config.ts'
-import type { MemosSearchData } from '../src/core/index'
+import { normalizeConfig } from '../../src/host/config.ts'
+import { MemosClient, MemosClientError } from '../../src/host/core/index'
+import { buildSearchPayload } from '../../src/host/payloads.ts'
+import type { Config } from '../../src/host/config.ts'
+import type { MemosSearchData } from '../../src/host/core/index'
 
 const apiKey = process.env.MEMOS_API_KEY?.trim()
 const userId = process.env.MEMOS_CONTRACT_USER_ID?.trim()

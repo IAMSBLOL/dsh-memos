@@ -203,20 +203,20 @@
 - v1 不向 Client 暴露快照：模板的 `sessionProjections` 服务只有 `register`、没有 `stateOf`，Client 侧也未查到投影读取 API（0.4 实测）。实时状态卡留待 P2（Q-03、06 的 V-05）。
 - Client 保持模板机制：普通 TSX 源码、Vite 产物外壳、`dsh.client.inject` 顺序声明（locale / ui-settings / api-remotes）、经 `settings.section`（`id: 'memos'`，`order: 40`）注册设置页（v0.3 增补，见 FR-15）、locale 命名空间 `dsh-memos`、仅使用 `--dsw-alias-*` 主题 token、不直接 import 宿主 client 包。
 - v0.4 按用户要求不再向会话输入框下方添加任何 UI：不注册 `conversation.composer.dock`，不提供折叠胶囊、说明卡片或「打开设置」按钮，也不从 `settingsNavigation` 等入口做跳转。Client 不展示、不猜测任何运行状态，不含密钥、Authorization、记忆正文或 URL。
-- 提供中英文文案（`zh`/`en` key 集合一致，内嵌于 `src/client.tsx`）；设置页键盘可操作；窄屏不溢出；遵循模板的暗/亮主题 token。
+- 提供中英文文案（`zh`/`en` key 集合一致，内嵌于 `src/client/client.tsx`）；设置页键盘可操作；窄屏不溢出；遵循模板的暗/亮主题 token。
 - Client 不提供业务开关切换或直接配置写入（API Key / Base URL 只经 FR-15 的设置页）。
 
 ### FR-12 本地化、详情文档、README 与许可（P1）
 
-- `locale/en.json`、`locale/zh.json` 的 `meta`（title/description/detail）改为 MemOS 记忆插件说明；客户端字典（内嵌于 `src/client.tsx`）提供中英两套文案。
+- `locale/en.json`、`locale/zh.json` 的 `meta`（title/description/detail）改为 MemOS 记忆插件说明；客户端字典（内嵌于 `src/client/client.tsx`）提供中英两套文案。
 - 重写根目录 `docs/DETAIL.md`、`docs/DETAIL.zh.md`（单张图片、简洁介绍与配置指引）与 `README.md`（功能、配置、安装、限制、与 DSH 0.4 的兼容性）。
 - 许可：复制自旧包（Apache-2.0 LICENSE）的代码与测试必须保留来源说明；新 `package.json` 的 `license` 设为 `Apache-2.0`，仓库根附 Apache-2.0 LICENSE 文本（旧包 package.json 的 `MIT` 字段与 LICENSE 文件不一致，以 LICENSE 文件为准并在 README 注明）。
 - 不引入不必要的依赖：新增依赖仅限测试/构建所需（如 vitest、`@types/node`），且不得引入 DSH 运行时包作为 `dependencies`。
 
 ### FR-13 模板清理（P1）
 
-- 移除演示工具 `memos_ping`、演示 greeting 配置与演示文案；`src/index.ts` 改为导出插件接口并装配生命周期。
-- 更新本地预览 `src/App.tsx`：经 `src/preview-host.ts`（模拟 `configForms` / 设置镜像 / `remote.credentials`）调用真实 Client `apply()`，只渲染与线上一致的设置页（无网络请求；v0.4 起不再预览会话卡片）。
+- 移除演示工具 `memos_ping`、演示 greeting 配置与演示文案；`src/host/index.ts` 改为导出插件接口并装配生命周期。
+- 更新本地预览 `src/preview/App.tsx`：经 `src/preview/preview-host.ts`（模拟 `configForms` / 设置镜像 / `remote.credentials`）调用真实 Client `apply()`，只渲染与线上一致的设置页（无网络请求；v0.4 起不再预览会话卡片）。
 - 更新 `scripts/check.mjs` 的 Host/Client 契约检查：不再检查 `memos_ping`，改为检查真实插件导出（`name`、`inject`、`Config`、`apply`）、事件注册与卸载、Client 模块 id/字典/slot；保持全部检查组通过。
 
 ### FR-14 测试（P1）
@@ -232,7 +232,7 @@
 - 草稿模型：「保存」一次提交 Base URL 与待写密钥；先提交配置（带 snapshot revision），宿主拒绝（返回 `false`，如冲突）时不写密钥、保留全部草稿并提示，镜像刷新后可重试；配置成功而密钥写入失败时保留密钥草稿；「放弃更改」丢弃草稿；「清除已保存的密钥」立即 `unset` 并报告结果。
 - 不提供「测试连接」、实时状态展示、业务开关；不向 Client 直接调用 MemOS。
 - 无障碍：原生表单控件与 `<label htmlFor>`、`aria-describedby`、`aria-invalid`、`role="alert"` / `role="status"`、原生 `disabled`；中英文案齐全。
-- 离线测试：`tests/settings-model.spec.ts` 覆盖控制器状态机；`scripts/check.mjs` 的 client contract 覆盖唯一的 `settings.section` 槽位与清理（并断言不注册任何 dock 槽位）；本地预览做交互 QA（详见 05 §6）。
+- 离线测试：`tests/client/settings-model.spec.ts` 覆盖控制器状态机；`scripts/check.mjs` 的 client contract 覆盖唯一的 `settings.section` 槽位与清理（并断言不注册任何 dock 槽位）；本地预览做交互 QA（详见 05 §6）。
 
 ## 6. 非功能需求（NFR）
 
@@ -257,7 +257,7 @@
 - **AC-09**：同一会话写回严格串行、跨会话并行；`session/flush` 仅等待当前会话；卸载时新事件被忽略、在途搜索被取消、写队列在预算内被等待；超时仅告警。
 - **AC-10**：`multiAgentMode=true` 时 `agent_id` 取预设；`presetForSession` 返回 `null` 时回退 `config.agentId`，不读取已移除的 `sessionProjections.stateOf`。
 - **AC-11**：Client 在 zh/en 下渲染设置页对应文案，不出现密钥、Authorization 或记忆正文；zh/en key 集合一致且所有字面量 `t('…')` 键都存在；仅注册 `settings.section` 一个槽位（`id: 'memos'` / `order: 40` / label 函数 / locale `dsh-memos`），不注册任何 dock / 输入框槽位；模块 id（`@local/dsh-memos`）契约检查通过；`pnpm check` 的 client contract 组验证。
-- **AC-13（v0.3 增补）**：设置页只暴露 API Key 与 Base URL；密钥只写不读、经宿主凭据服务保存/清除，Base URL 经 `configForms` 按 revision 提交且冲突保留草稿；密钥状态五种来源判定正确；`settings.section` 注册/清理通过契约检查；`tests/settings-model.spec.ts` 27 用例通过；本地预览 QA 通过（真实 DSH GUI 验证仍归 AC-12）。
+- **AC-13（v0.3 增补）**：设置页只暴露 API Key 与 Base URL；密钥只写不读、经宿主凭据服务保存/清除，Base URL 经 `configForms` 按 revision 提交且冲突保留草稿；密钥状态五种来源判定正确；`settings.section` 注册/清理通过契约检查；`tests/client/settings-model.spec.ts` 27 用例通过；本地预览 QA 通过（真实 DSH GUI 验证仍归 AC-12）。
 - **AC-12**：在 DSH 0.4.0-rc.1 上按 06 的步骤加载插件（隔离 profile 优先），Host 激活日志无错误、`/dsh-memos` 配置行出现在 Settings、对话触发召回与写回可用（无 Key 时为清晰的未配置状态）；该条为实机验证项。**截至 2026-12-30 已在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中完成设置页 GUI 冒烟（v0.3 时还验证了 dock「打开设置」入口）；v0.4 移除 dock 后未重跑；desktop profile 未改动，真实 MemOS 后端的召回/写入未验证（步骤见 06 §6）。**
 
 ## 8. 假设与依赖

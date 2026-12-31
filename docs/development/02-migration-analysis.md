@@ -8,16 +8,16 @@
 
 | 文件 | 行数/大小 | 职责 |
 | --- | --- | --- |
-| `src/index.ts` | 21 行 | 导出 `name='memos-cloud'`、`inject=['agents','sessions']`、`RuntimeConfig as Config`、`apply`（调用 `installMemosLifecycle`）、再导出 core 类型 |
-| `src/config.ts` | 247 行 | 配置类型与 schemastery schema、volatile 包装 `RuntimeConfig`、`configSnapshot`、`normalizeConfig`、`resolveApiKey` |
+| `src/host/index.ts` | 21 行 | 导出 `name='memos-cloud'`、`inject=['agents','sessions']`、`RuntimeConfig as Config`、`apply`（调用 `installMemosLifecycle`）、再导出 core 类型 |
+| `src/host/config.ts` | 247 行 | 配置类型与 schemastery schema、volatile 包装 `RuntimeConfig`、`configSnapshot`、`normalizeConfig`、`resolveApiKey` |
 | `src/config-validation.ts` | 79 行 | 字符串/整数/列表/`filter`/`info` 校验与规整、环境变量读取、密钥判空 |
-| `src/lifecycle.ts` | 347 行 | 生命周期核心：事件接线、召回、写回入队、flush、卸载、旧配置迁移触发 |
-| `src/lifecycle-types.ts` | 34 行 | 可注入依赖与控制器接口（`clientFactory`/`logger`/`platform`/`shutdownTimeoutMs` 等） |
-| `src/capture.ts` | 197 行 | 从会话事件快照采集一个回合的消息（含 v3/v4 工具结果兼容） |
-| `src/recall.ts` | 67 行 | 提取直接用户查询、构造召回消息、在直接用户消息前插入；`declare module '@deepseek-ai/dsh-llm'` 声明消息来源 |
-| `src/payloads.ts` | 117 行 | 构造 `/search/memory` 与 `/add/message` 请求（会话 id、来源、filter、info） |
-| `src/write-queue.ts` | 41 行 | 按会话串行队列与超时预算、`drain` |
-| `src/sdk-runtime.ts` | 26 行 | `createRequire(import.meta.url)` 懒加载 `dsh-credentials`、`dsh-launch-environment`、`dsh-llm`、`dsh-session` |
+| `src/host/lifecycle.ts` | 347 行 | 生命周期核心：事件接线、召回、写回入队、flush、卸载、旧配置迁移触发 |
+| `src/host/lifecycle-types.ts` | 34 行 | 可注入依赖与控制器接口（`clientFactory`/`logger`/`platform`/`shutdownTimeoutMs` 等） |
+| `src/host/capture.ts` | 197 行 | 从会话事件快照采集一个回合的消息（含 v3/v4 工具结果兼容） |
+| `src/host/recall.ts` | 67 行 | 提取直接用户查询、构造召回消息、在直接用户消息前插入；`declare module '@deepseek-ai/dsh-llm'` 声明消息来源 |
+| `src/host/payloads.ts` | 117 行 | 构造 `/search/memory` 与 `/add/message` 请求（会话 id、来源、filter、info） |
+| `src/host/write-queue.ts` | 41 行 | 按会话串行队列与超时预算、`drain` |
+| `src/host/sdk-runtime.ts` | 26 行 | `createRequire(import.meta.url)` 懒加载 `dsh-credentials`、`dsh-launch-environment`、`dsh-llm`、`dsh-session` |
 | `src/settings-compat.ts` | 约 230 行 | 仅旧宿主（无 0.4 Settings 投影）需要的 `settings.yaml` 迁移（`prepareLegacyMigration`） |
 | `tests/*.spec.ts` | 10 个 spec | capture、config、filter、lifecycle、loader-composition、memos-client、memos-cloud.contract、payloads、preset-isolation、recall、settings-compat |
 | `tests/fixtures/*` | 6 个 | session 夹具、migration-worker、设置探针、host/live 探针 |
@@ -69,7 +69,7 @@
 | M-03 | 设置注册 | 旧宿主 `settings.register('memos-cloud', schema, { base, validate })`；新宿主走迁移 | 0.4 `settings` 无 `register`；Config 由宿主投影 | 删除 `settings.register` 路径与 `internal/config` 可选挂接（如 0.4 仍支持则保留）；配置命名空间随插件行 id（`dsh-memos`）由宿主管理 |
 | M-04 | 配置模型 | `RuntimeConfig` volatile 包装 + `configSnapshot` + `normalizeConfig` | 模板依赖 `@deepseek-ai/schemastery ~3.21.0`（旧 ~3.18.5） | 保留 volatile 包装与 `configSnapshot`；确认 `role('secret')`/`role('credential-ref')`/`meta` 在 3.21 可用；字段不变 |
 | M-05 | 事件监听选项 | 已是 `{ prepend: true }` | boolean 短写已移除 | 保持对象形式 |
-| M-06 | 私有的 core 依赖 | `@memtensor/memos-cloud-plugin-core`（workspace，private） | 新包需独立发布 | 复制 9 个源文件到 `src/core/` 并改相对导入；保持行为不变；保留 Apache-2.0 来源说明 |
+| M-06 | 私有的 core 依赖 | `@memtensor/memos-cloud-plugin-core`（workspace，private） | 新包需独立发布 | 复制 9 个源文件到 `src/host/core/` 并改相对导入；保持行为不变；保留 Apache-2.0 来源说明 |
 | M-07 | DSH 运行时包加载 | `createRequire` 懒加载 4 个 `@deepseek-ai/dsh-*` 包 | 模板不引入 DSH 类型/运行时依赖；0.4 包内部结构可能变化 | 保留 `sdk-runtime.ts` 懒加载模式与最小契约；实现期验证 0.4 导出（见 §5）；失败时优先无依赖回退（如 `process.env`）并记录 |
 | M-08 | 预设读取 | `agentPresets.presetForSession` 优先；兼容 `sessionProjections.stateOf` | `presetForSession` 存在；`sessionProjections` 无 `stateOf` | 保留 `presetForSession` 优先与 `session.header.agentPreset` 回退，删除 `stateOf` 兼容分支 |
 | M-09 | 会话事件读取 | `snapshotEvents()` 优先，回退 `session.events` | 0.4 为不可变快照 | 保留双路径（均无害） |
@@ -77,7 +77,7 @@
 | M-11 | 插件 `inject` | `['agents','sessions']` | 需要验证 0.4 服务键与可选性；`apply` 只依赖事件 | 改为 `[]` 或不声明 inject（若 verify 发现事件不依赖 inject）；用 `ctx.get` 读可选服务。**实现期确认** |
 | M-12 | 测试 | vitest + 依赖 DSH 包与 core 的夹具 | 模板无测试运行器 | 新增 vitest 与本地夹具；移植 capture/config/filter/lifecycle/payloads/recall 等纯逻辑测试；不移植 host/profile/standalone/live smoke 脚本（改为 06 的手工步骤） |
 | M-13 | Client | 无 Client | 模板有演示卡片（模拟 `Memos is ready`） | 改为真实只读状态卡（见 05）；数据通道优先 `sessionProjections` 的 `wire`；实现期确认 Client 读取 API |
-| M-14 | 演示工具 | 无 | 模板有 `memos_ping` 工具与 `greeting` 配置 | 删除；`Config` 换成 MemOS 配置；`src/App.tsx` 预览改 mock 状态 |
+| M-14 | 演示工具 | 无 | 模板有 `memos_ping` 工具与 `greeting` 配置 | 删除；`Config` 换成 MemOS 配置；`src/preview/App.tsx` 预览改 mock 状态 |
 | M-15 | 许可 | LICENSE=Apache-2.0，package.json 写 MIT | 模板为 UNLICENSED | 新包 `license: Apache-2.0`，根目录放 Apache-2.0 LICENSE 与来源说明；README 注明旧包字段不一致 |
 | M-16 | 状态观测 | 仅在日志告警 | 0.4 有 `sessionProjections.register({wire})` | 新增 `src/status.ts`：内存态 `MemosStatusSnapshot`（配置摘要 + 最近召回/写回），通过 0.4 投影 wire 或 Remote 暴露给 Client（实现期按 0.4 Client API 验证后定型） |
 
@@ -106,16 +106,16 @@
 
 ## 7. 实现结果（2026-12-30 回填）
 
-实现与离线验证均已完成（`pnpm typecheck`、`pnpm test` 201 passed / 4 skipped live、`pnpm build`、`pnpm check` 11 组全部通过）；并在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中完成设置页 GUI 冒烟（v0.3 时还验证了会话 dock，见 06 §6；desktop profile 未改动，桩服务召回/写入协议冒烟仍未执行）。v0.3（2026-12-30）新增设置页：`settings.section` 提供 API Key 与 Base URL 两项，控制器在 `src/settings-model.ts`，详见 05 与 01 FR-15；v0.4 按用户要求移除 composer dock 卡片与「打开设置」按钮，Client 只保留设置页。
+实现与离线验证均已完成（`pnpm typecheck`、`pnpm test` 201 passed / 4 skipped live、`pnpm build`、`pnpm check` 11 组全部通过）；并在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中完成设置页 GUI 冒烟（v0.3 时还验证了会话 dock，见 06 §6；desktop profile 未改动，桩服务召回/写入协议冒烟仍未执行）。v0.3（2026-12-30）新增设置页：`settings.section` 提供 API Key 与 Base URL 两项，控制器在 `src/client/settings-model.ts`，详见 05 与 01 FR-15；v0.4 按用户要求移除 composer dock 卡片与「打开设置」按钮，Client 只保留设置页。
 
 | 项 | 实现结果 |
 | --- | --- |
 | M-03 / `internal/config` | 保留了 `ctx.on('internal/config', …)` 验证器（与 `this === ctx.fiber` 匹配时调用 `normalizeConfig` 并 `return value`），不依赖其存在；未移植 `settings.register` 与 `settings.yaml` 迁移 |
 | M-11 / `inject` | 新插件 `export const inject = []`；`agentPresets`、`credentials`、`launchEnvironment` 经 `ctx.get` 可选读取 |
-| M-12 / 测试 | vitest 4；11 个 spec 文件（见 06 §4），无任何 `@deepseek-ai/*` 运行时导入；`tests/memos-cloud.contract.spec.ts` 为 live 契约（默认 skip） |
+| M-12 / 测试 | vitest 4；11 个 spec 文件（见 06 §4），无任何 `@deepseek-ai/*` 运行时导入；`tests/host/memos-cloud.contract.spec.ts` 为 live 契约（默认 skip） |
 | M-13 / Client | 未找到 Client 侧投影读取 API（`sessionProjections` 服务仅 `register`/`getProjections*`/`onChanged` 等，无 `stateOf`，也无旧 `wire.view` 客户端读取入口）；v0.3 提供设置页管理 API Key 与 Base URL（宿主配置/凭据服务，见 05），不显示实时运行状态；v0.4 按用户要求移除了会话输入框下方的说明卡片（composer dock）与「打开设置」按钮，只保留设置页 |
-| M-16 / 状态观测 | 状态快照在 `src/lifecycle.ts` 内维护并由控制器的 `status()` 返回（未单独建 `src/status.ts`）；不注册 session projection，不新增 session 事件 |
-| 契约文件 | `src/dsh-contracts.ts`（运行时仅常量 + 全部 `interface`/`type`）与 `src/dsh-llm-types.d.ts`（`declare module '@deepseek-ai/dsh-llm/types'`）；未使用 `dsh-contracts.d.ts` 文件名 |
+| M-16 / 状态观测 | 状态快照在 `src/host/lifecycle.ts` 内维护并由控制器的 `status()` 返回（未单独建 `src/status.ts`）；不注册 session projection，不新增 session 事件 |
+| 契约文件 | `src/host/dsh-contracts.ts`（运行时仅常量 + 全部 `interface`/`type`）与 `src/host/dsh-llm-types.d.ts`（`declare module '@deepseek-ai/dsh-llm/types'`）；未使用 `dsh-contracts.d.ts` 文件名 |
 | 包产物 | `dist/index.js`、`dist/client.js`、`dist/client.js.map`；`locale/*.json`、`icon.svg`、`docs/*` 不在 `dist` 内，由 `exports`/`files` 直接指向包根 |
 | 无 DSH 环境时的回退 | `hostSdk` 动态 `createRequire` 解析失败时：`createUserMessage` 手动构造 `{ role:'user', source, content }`；`isAppendSurfaceEvent` 读 `event.surfaceOp`（`undefined`/`'append'` 视为追加面）；`credentialRef`/`launchEnvironmentOf` 缺失时走 `process.env` 等回退 |
 
@@ -124,7 +124,7 @@
 | # | 离线结论 | 实机状态 |
 | --- | --- | --- |
 | V-01 | 调用点均有本地回退且被单测覆盖；宿主共享模块解析在离线环境不可用 | 待实机确认 `createRequire` 在桌面宿主内能否解析 `@deepseek-ai/dsh-*` |
-| V-02 | `src/dsh-llm-types.d.ts` 已就位，`tsc --noEmit` 通过 | 待实机确认消息来源不被拒绝 |
+| V-02 | `src/host/dsh-llm-types.d.ts` 已就位，`tsc --noEmit` 通过 | 待实机确认消息来源不被拒绝 |
 | V-03 | `Config` 的 `~standard.validate` 默认/非法值用例通过（check 的 host contract 组）；`volatile` 包装单测通过；设置页控制器 27 用例与预览 15 步 QA 通过；隔离 DSH 0.4.0-rc.1 Web 实例实测设置导航/设置页渲染、保存（baseURL 写入 `cordis.patch.yml`、API Key 写入宿主凭据库）与清除密钥（v0.3 时还验证了 dock「打开设置」跳转） | 保存后插件配置热更新未单独观测；桌面 profile 未实测；v0.4 移除 dock 后未重跑真实 GUI |
 | V-04 | 实现了 `presetForSession` 优先、`null` 不回退 header；无 `sessionProjections.stateOf` 调用 | 待实机确认返回值 |
 | V-05 | 已确认无 Client 侧投影读取 API；v0.4 起 Client 仅提供设置页，不展示实时状态也不伪造状态 | P2 再评估 |

@@ -1,6 +1,6 @@
 /**
  * @local/dsh-memos — Web 半边（普通 TSX 源码，`pnpm build` 由 Vite 库模式打包到 dist/client.js，
- * 配置见 vite.config.ts；`pnpm dev` 的本地预览壳 src/App.tsx 也直接调用这里的 apply()）。
+ * 配置见 vite.config.ts；`pnpm dev` 的本地预览壳 src/preview/App.tsx 也直接调用这里的 apply()）。
  *
  * 这里就是普通的 ES 模块 + JSX：`import { useState } from 'react'`。
  * 打包器把 React 保持为外部依赖，并把整个模块包进 DSH 的
@@ -10,7 +10,7 @@
  *
  * 文案通过 `locale` 服务注册，界面只有一处：原生设置分区 `settings.section`（id 为 memos）
  * 里的配置页，只编辑 API Key 与 Base URL，其余参数仍在 cordis.patch.yml 中配置。
- * 设置页逻辑全部在 src/settings-model.ts；插件不向会话输入框区域注入任何 UI。
+ * 设置页逻辑全部在 src/client/settings-model.ts；插件不向会话输入框区域注入任何 UI。
  */
 import { useId, useSyncExternalStore } from 'react';
 import type { CSSProperties } from 'react';

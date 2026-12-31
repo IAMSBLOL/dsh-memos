@@ -5,7 +5,7 @@ import {
   resolveApiKey,
   type Config as ConfigInput,
   type RuntimeAccessors,
-} from '../src/config.ts'
+} from '../../src/host/config.ts'
 
 const accessors = (
   credentialValue?: string,

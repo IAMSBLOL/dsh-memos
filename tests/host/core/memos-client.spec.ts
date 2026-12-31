@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MemosClient, MemosClientError } from '../../src/core/memos-client.ts'
-import type { MemosAddRequest, MemosSearchRequest } from '../../src/core/types.ts'
+import { MemosClient, MemosClientError } from '../../../src/host/core/memos-client.ts'
+import type { MemosAddRequest, MemosSearchRequest } from '../../../src/host/core/types.ts'
 
 const searchRequest: MemosSearchRequest = {
   user_id: 'user-1',

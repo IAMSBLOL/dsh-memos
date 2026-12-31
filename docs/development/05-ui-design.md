@@ -1,13 +1,13 @@
 # 05 · Client 设计（设置页）
 
 > 版本：v0.4（按用户要求移除会话输入框下方的 dock UI，仅保留设置页）· 2026-12-30
-> 实现文件：`src/client.tsx`（内联字典与组件）、`src/settings-model.ts`（设置页状态模型，纯 TS）、`src/preview-host.ts`（本地预览用的模拟宿主）、`src/App.tsx`（本地预览壳）、`dist/client.js`（构建产物）。
+> 实现文件：`src/client/client.tsx`（内联字典与组件）、`src/client/settings-model.ts`（设置页状态模型，纯 TS）、`src/preview/preview-host.ts`（本地预览用的模拟宿主）、`src/preview/App.tsx`（本地预览壳）、`dist/client.js`（构建产物）。
 > 变更记录：v0.2 的会话卡片是**纯信息性**的，不展示实时状态；v0.3 新增宿主设置页 `设置 → MemOS`（可编辑 **API Key** 与 **Base URL**，其余调优字段仍在 `cordis.patch.yml` 中配置），并在卡片上增加「打开设置」入口；v0.4 删除 `conversation.composer.dock` 槽位、折叠胶囊、说明卡片与「打开设置」按钮，Client 只注册 `settings.section`。实时状态快照（`installMemosLifecycle(...).status()`）仍然只存在于 Host，未接入 Client。
 
 ## 1. 宿主约束（0.4 · 模板约定）
 
-- `src/client.tsx` 是 Client 入口，经 `dsh.client` 清单配置（`platform: web`、`immediately: true`、`inject: ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-api-remotes']`）由宿主打包为 `dist/client.js`；模块 id 等于包名 `@local/dsh-memos`。v0.4 起不再声明对 `@deepseek-ai/dsh-client-ui-conversation` 的依赖。
-- 仅 `import 'react'` 与 `react/jsx-runtime`（由宿主模块表提供），不引入任何第三方运行时依赖，也不直接 import `@deepseek-ai/dsh-client-*` 运行时包（宿主类型以最小本地契约声明在 `src/client.tsx` / `src/settings-model.ts`）。
+- `src/client/client.tsx` 是 Client 入口，经 `dsh.client` 清单配置（`platform: web`、`immediately: true`、`inject: ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-api-remotes']`）由宿主打包为 `dist/client.js`；模块 id 等于包名 `@local/dsh-memos`。v0.4 起不再声明对 `@deepseek-ai/dsh-client-ui-conversation` 的依赖。
+- 仅 `import 'react'` 与 `react/jsx-runtime`（由宿主模块表提供），不引入任何第三方运行时依赖，也不直接 import `@deepseek-ai/dsh-client-*` 运行时包（宿主类型以最小本地契约声明在 `src/client/client.tsx` / `src/client/settings-model.ts`）。
 - **只**经 `ctx.slots.inject('settings.section', ...)` 注册设置分区；不注册 `conversation.composer.dock` 或任何会话/输入框槽位，不向输入框下方添加 UI。`ctx.locale` 注册 `dsh-memos` 命名空间；颜色、边框全部使用 `--dsw-alias-*` 主题 token 的内联样式。
 - 设置页需要的宿主服务通过 `ctx.inject(['configForms', 'remote', 'remote:credentials'], (scope) => ...)` 可选注入：`configForms.get('dsh-memos')` 提供配置快照与 `mutate`，`configForms.describe()` 提供设置镜像（用于读取 `secrets` 中字面 `apiKey` 是否已设置），`remote.credentials` 提供 `describe / set / unset`。这些服务缺失或重启时只是不挂载设置页（插件其余部分照常运行）；`whileServed(['dsh-memos'], ...)` 保证只有宿主镜像里出现该命名空间时才注册分区。
 - 卸载由宿主 fiber 负责：`ctx.effect(() => ctx.locale.register(...))`、`ctx.slots.inject`、`whileServed`、`remote.$on('credentials/reference-updated', ...)`、`scope.on('connection/reset', ...)` 的返回函数都会在插件卸载或服务撤销时执行（`scripts/check.mjs` 用假宿主验证）。
@@ -15,11 +15,11 @@
 ## 2. 组件结构与行为
 
 ```text
-src/client.tsx          apply(ctx)：注册 en/zh 字典；可选注入内创建控制器并注册 settings.section
-src/settings-model.ts   MemosSettingsController：草稿、校验、保存/冲突/清除/凭据状态（无 React、无 DOM，可单测）
-src/preview-host.ts     仅本地预览：内存版 configForms / 设置镜像 / credentials（无 settingsNavigation）
-src/App.tsx            本地预览壳（Vite dev）：只渲染设置页 + 模拟宿主开关 + 语言切换
-src/main.tsx           预览入口
+src/client/client.tsx          apply(ctx)：注册 en/zh 字典；可选注入内创建控制器并注册 settings.section
+src/client/settings-model.ts   MemosSettingsController：草稿、校验、保存/冲突/清除/凭据状态（无 React、无 DOM，可单测）
+src/preview/preview-host.ts    仅本地预览：内存版 configForms / 设置镜像 / credentials（无 settingsNavigation）
+src/preview/App.tsx           本地预览壳（Vite dev）：只渲染设置页 + 模拟宿主开关 + 语言切换
+src/preview/main.tsx          预览入口
 ```
 
 ### 2.1 设置页（`settings.section`）
@@ -66,13 +66,13 @@ src/main.tsx           预览入口
 
 ## 3. 文案键（两语言集合一致，由 `scripts/check.mjs` 在构建产物中校验）
 
-- 字典内嵌在 `src/client.tsx`（`en` 对象 + `Record<keyof typeof en, string>` 类型的 `zh`，漏键即 `tsc` 报错）；`scripts/check.mjs` 校验 en/zh key 集合一致、所有字面量 `t('…')` 的键都在字典中、两套语言在模块注册时都完成注册。通过映射表间接调用 `t(变量)` 的键（如 `KEY_STATE_KEYS`、`FAILURE_KEYS`）由 TypeScript 的 `DictKey` 约束保证存在。
+- 字典内嵌在 `src/client/client.tsx`（`en` 对象 + `Record<keyof typeof en, string>` 类型的 `zh`，漏键即 `tsc` 报错）；`scripts/check.mjs` 校验 en/zh key 集合一致、所有字面量 `t('…')` 的键都在字典中、两套语言在模块注册时都完成注册。通过映射表间接调用 `t(变量)` 的键（如 `KEY_STATE_KEYS`、`FAILURE_KEYS`）由 TypeScript 的 `DictKey` 约束保证存在。
 - 键分组（v0.4 删除了原 dock 的 `trigger*` / `badge` / `body` / `note` / `openSettings`）：设置页说明与字段（`heading` / `settingsDescription` / `apiKeyLabel` / `apiKeyPlaceholder*` / `apiKeyHint` / `baseUrlLabel` / `baseUrlHint` / `overriddenBadge` / `useDefaultBaseUrl` / `effectiveBaseUrl` / `advancedFootnote`）；密钥状态（`keyState*`、`clearStoredKey`、`clearingStoredKey`）；操作与反馈（`save` / `saving` / `discard` / `saved` / `keyCleared` / `saveRejected` / `saveFailed` / `keySaveRejected` / `keySetFailed` / `clearFailed`）；页面状态（`loading` / `unavailable` / `readOnly` / `invalidBaseUrl`）。
 - `locale/en.json`、`locale/zh.json` 只含 `meta`（title / description / detail），供 DSH 插件列表与插件详情页使用，**不含**设置页字典；v0.4 起描述只提设置页入口，不再提输入框下方入口。两者 `meta.title` 必须不同。
 
 ## 4. Host 状态（仅内部观测，不进 Client）
 
-- `installMemosLifecycle(ctx, entry, dependencies)` 返回 `{ drain, dispose, status }`；`status()` 返回 JSON 安全快照 `MemosStatusSnapshot`（见 `src/lifecycle-types.ts`）：
+- `installMemosLifecycle(ctx, entry, dependencies)` 返回 `{ drain, dispose, status }`；`status()` 返回 JSON 安全快照 `MemosStatusSnapshot`（见 `src/host/lifecycle-types.ts`）：
   - `active: boolean`（dispose 开始后为 false）
   - `pendingWrites: number`（队列中与在途的写回数）
   - `recallsInjected: number`（已注入召回消息的模型步骤数）
@@ -89,10 +89,10 @@ src/main.tsx           预览入口
 
 ## 6. 本地预览与 QA
 
-- `pnpm dev` 启动 Vite 预览（壳：`src/App.tsx` + `App.css`）；`src/preview-host.ts` 用内存实现模拟 `configForms`、设置镜像与 `remote.credentials`（不含 `settingsNavigation`），只渲染真实的 `src/client.tsx` 注册的设置页；预览上方可切语言与“模拟宿主状态”开关（配置可写、字面 `apiKey`、凭据来源 未配置/已保存/环境变量、模拟外部修改配置）。`pnpm build` 产出 `dist/client.js`。
+- `pnpm dev` 启动 Vite 预览（壳：`src/preview/App.tsx` + `App.css`）；`src/preview/preview-host.ts` 用内存实现模拟 `configForms`、设置镜像与 `remote.credentials`（不含 `settingsNavigation`），只渲染真实的 `src/client/client.tsx` 注册的设置页；预览上方可切语言与“模拟宿主状态”开关（配置可写、字面 `apiKey`、凭据来源 未配置/已保存/环境变量、模拟外部修改配置）。`pnpm build` 产出 `dist/client.js`。
 - `pnpm check` 的 client contract 组离线验证：模块 id、仅依赖 `react` / `react/jsx-runtime`、`inject` 三项（locale / ui-settings / api-remotes）、`ctx.inject` 依赖、en/zh 字典键一致、字面 `t('…')` 键都在字典中、**仅** `settings.section` 一个槽位的注册项（且不注册任何 dock 槽位）、卸载释放全部注册（含内层服务撤销）。
-- `tests/settings-model.spec.ts`（27 个用例，纯 TS、无 DOM）覆盖设置页控制器：初始快照/加载/不可用、草稿与校验、保存时只写改动字段、冲突保留草稿与重试、Base URL 归一化与回退默认、密钥写入/宿主拒绝/异常、清除密钥、只读、字面 `apiKey`、环境变量来源、`apiKeyEnv` 变化与凭据引用事件、`connection/reset`、并发保存忽略与卸载清理。
-- 2026-12-30（v0.3）用本地 headless Chrome（CDP）对 `pnpm dev` 预览做了 15 步交互 QA，覆盖设置页控件：初始未配置状态（保存禁用、密码框）→ 非法地址报错并禁用保存 → 输入 `https://memory.example.com/v1/` 与密钥保存（生效地址去掉尾斜杠、密钥不回显且不在 Web Storage、保存后输入清空、成功提示）→ 点击“模拟外部修改配置”后保存被拒（草稿保留、重试成功并持久化）→「放弃更改」恢复生效值 → 清除已保存密钥回到未配置 → 只读时 Base URL 禁用并提示 → 字面 `apiKey` 时提示且密钥输入禁用 → 环境变量来源提示 → 英文界面 → 390px 宽度无横向溢出 → 浏览器控制台无错误。截图与脚本未纳入仓库（`.scratch/`）。v0.4 只删除了 dock 与预览标签页，设置页组件与控制器未改动，改后已通过 `pnpm typecheck`、`pnpm test` 与 `pnpm check`，未重新跑这段浏览器 QA。
+- `tests/client/settings-model.spec.ts`（27 个用例，纯 TS、无 DOM）覆盖设置页控制器：初始快照/加载/不可用、草稿与校验、保存时只写改动字段、冲突保留草稿与重试、Base URL 归一化与回退默认、密钥写入/宿主拒绝/异常、清除密钥、只读、字面 `apiKey`、环境变量来源、`apiKeyEnv` 变化与凭据引用事件、`connection/reset`、并发保存忽略与卸载清理。
+- 2026-12-30（v0.3）用本地 headless Chrome（CDP）对 `pnpm dev` 预览做了 15 步交互 QA，覆盖设置页控件：初始未配置状态（保存禁用、密码框）→ 非法地址报错并禁用保存 → 输入 `https://memory.example.com/v1/` 与密钥保存（生效地址去掉尾斜杠、密钥不回显且不在 Web Storage、保存后输入清空、成功提示）→ 点击“模拟外部修改配置”后保存被拒（草稿保留、重试成功并持久化）→「放弃更改」恢复生效值 → 清除已保存密钥回到未配置 → 只读时 Base URL 禁用并提示 → 字面 `apiKey` 时提示且密钥输入禁用 → 环境变量来源提示 → 英文界面 → 390px 宽度无横向溢出 → 浏览器控制台无错误。截图与脚本未纳入仓库，临时目录已清理。v0.4 只删除了 dock 与预览标签页，设置页组件与控制器未改动，改后已通过 `pnpm typecheck`、`pnpm test` 与 `pnpm check`，未重新跑这段浏览器 QA。
 - 2026-12-30 在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例（独立 `DSH_HOME`，未触碰 desktop profile）中用无头 Chrome 实测（当时为 v0.3）：设置导航出现「MemOS 记忆」，设置页在真实宿主排版与主题变量下完整渲染；在设置页输入 API Key 与自定义 Base URL 并保存后，页面显示「已保存密钥（存储于宿主凭据库）。」/「已在设置中覆盖」/「已保存。」，隔离 profile 的 `cordis.patch.yml` 仅写入 `baseURL`（末尾斜杠被去除），Key 不出现在配置文件中；点击「清除已保存的密钥」后回到「尚未配置 API Key。」并提示「已清除保存的密钥。」。v0.4 删除 dock 后未在真实 DSH 中重跑；设置页本身不依赖会话，可从账号菜单 → 设置（或 `Ctrl+Alt+,`）直接打开。深色主题与 390px 宽度未在真实 DSH 中目视验证（仍以预览近似）；真实 MemOS 后端的召回/写入端到端未验证（见 06 §6、§7）。
 
 ## 7. 无障碍

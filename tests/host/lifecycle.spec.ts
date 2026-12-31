@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { installMemosLifecycle } from '../src/lifecycle.ts'
-import type { ContextLike, PreStepDecisionLike, SessionLike } from '../src/dsh-contracts.ts'
-import type { MemosClientLike, MemosLifecycleDependencies } from '../src/lifecycle-types.ts'
-import type { MemosAddRequest, MemosSearchData, MemosSearchRequest } from '../src/core/index.ts'
-import { MemosClientError } from '../src/core/index.ts'
+import { installMemosLifecycle } from '../../src/host/lifecycle.ts'
+import type { ContextLike, PreStepDecisionLike, SessionLike } from '../../src/host/dsh-contracts.ts'
+import type { MemosClientLike, MemosLifecycleDependencies } from '../../src/host/lifecycle-types.ts'
+import type { MemosAddRequest, MemosSearchData, MemosSearchRequest } from '../../src/host/core/index.ts'
+import { MemosClientError } from '../../src/host/core/index.ts'
 import {
   createAssistantMessage,
   createUserMessage,
   type SessionEvent,
   type UserMessage,
-} from './helpers.ts'
+} from '../helpers.ts'
 
 type Listener = { fn: (...args: any[]) => unknown; options?: { prepend?: boolean } }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildMemosAddRequest, buildMemosSearchRequest } from '../../src/core/payloads.ts'
+import { buildMemosAddRequest, buildMemosSearchRequest } from '../../../src/host/core/payloads.ts'
 
 describe('OpenClaw-compatible MemOS payload contract', () => {
   it('constructs and detaches the shared search wire format', () => {

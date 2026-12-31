@@ -1,22 +1,22 @@
 /**
  * 本地 Vite 预览用的模拟宿主（仅 `pnpm dev`，不进入 dist/client.js）。
  *
- * 它实现 src/client.tsx 依赖的最小 DSH 服务面：locale、slots、configForms（内存里的
+ * 它实现 src/client/client.tsx 依赖的最小 DSH 服务面：locale、slots、configForms（内存里的
  * 配置文档 + 设置镜像）与 remote.credentials（内存凭据库 + reference-updated 事件），
  * 再调用真实的 apply()。这样改界面时可以享受 Vite 的 HMR，而不用每次重装插件。
  *
  * URL 查询参数可以设定初始状态，便于截图或手动验证：
  *   ?lang=zh&readonly=1&literal=1&key=stored|env
  */
-import { apply } from './client';
+import { apply } from '../client/client';
 import type {
   LocaleSnapshot,
   MemosClientContext,
   MemosLocaleService,
   MemosSlotRegistration,
   MemosSlotsService,
-} from './client';
-import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL } from './defaults.ts';
+} from '../client/client';
+import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL } from '../shared/defaults.ts';
 import type {
   MemosConfigForm,
   MemosConfigFormSnapshot,
@@ -27,7 +27,7 @@ import type {
   MemosSettingsDescribeFace,
   MemosSettingsDescribeSnapshot,
   MemosSettingsValues,
-} from './settings-model.ts';
+} from '../client/settings-model.ts';
 import type { ComponentType } from 'react';
 
 export type PreviewLanguage = 'en' | 'zh';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL } from '../src/defaults.ts';
+import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL } from '../../src/shared/defaults.ts';
 import {
   MemosSettingsController,
   SETTINGS_NAMESPACE,
@@ -14,7 +14,7 @@ import {
   type MemosSettingsDescribeSnapshot,
   type MemosSettingsOp,
   type MemosSettingsValues,
-} from '../src/settings-model.ts';
+} from '../../src/client/settings-model.ts';
 
 const CUSTOM = 'https://memory.example.com/api/openmem/v1';
 const OK: MemosRemoteResult<void> = { ok: true, value: undefined };

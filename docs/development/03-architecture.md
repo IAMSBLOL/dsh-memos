@@ -16,12 +16,12 @@
 └───────────────┬───────────────────────────────┬────────────────────────────┘
                 │                               │
         ┌───────▼───────────────────────────────▼──────────────────────────┐
-        │                     src/index.ts  插件入口                         │
+        │                src/host/index.ts  插件入口                         │
         │  name / inject / Config(volatile) / apply(ctx, config)            │
         └───────┬──────────────────────────────────────────────────────────┘
                 │ installMemosLifecycle(ctx, config, deps?)
         ┌───────▼──────────────────────────────────────────────────────────┐
-        │                  src/lifecycle.ts  生命周期控制器                   │
+        │             src/host/lifecycle.ts  生命周期控制器                   │
         │  配置快照→normalizeConfig   warnOnce   processedTurns(WeakMap)     │
         │  handlePreStep ──► recall.ts ──► payloads.ts ──► core/MemosClient  │
         │  handleSessionEvent ──► capture.ts ──► payloads.ts ──► write-queue │
@@ -31,7 +31,7 @@
         └───────┬──────────────────────────────────────────────────────────┘
                 │
         ┌───────▼───────────────┐        ┌───────────────────────────────────┐
-        │  src/core/（内联旧 core）│        │  src/config.ts + validation       │
+        │  src/host/core（旧core）│        │  src/host/config.ts + validation   │
         │  MemosClient / filter / │◄──────┤  ResolvedConfig（每次调用时求值）    │
         │  payloads / projection  │        │  resolveApiKey（显式→凭据→环境）     │
         └───────┬───────────────┘        └───────────────────────────────────┘
@@ -41,11 +41,11 @@
 
 Client（浏览器，独立运行，无 Host 实时数据通道）
 ┌─────────────────────────────────────┐       ┌──────────────────────────────┐
-│ src/client.tsx → dist/client.js     │       │ 状态快照 MemosStatusSnapshot   │
+│ src/client/client.tsx→dist/client.js │       │ 状态快照 MemosStatusSnapshot   │
 │  slot settings.section (id: memos)   │       │ 由 lifecycle 维护于内存        │
 │   · API Key 状态/写入/清除           │       │ 仅 Host 侧 controller.status() │
 │   · Base URL 编辑                    │       │ 不写会话日志、不注册投影        │
-│ src/settings-model.ts（控制器）      │       │ 不暴露给 Client（V-05）        │
+│ src/client/settings-model.ts（控制器）     │       │ 不暴露给 Client（V-05）        │
 │ locale ns dsh-memos (zh/en)          │       └──────────────────────────────┘
 └──────┬──────────────────┬────────────┘
        │ configForms      │ remote.credentials
@@ -65,34 +65,39 @@ Client（浏览器，独立运行，无 Host 实时数据通道）
 
 ```text
 src/
-├── index.ts                 插件入口：name='dsh-memos' / inject=[] / Config / apply / 类型再导出
-├── defaults.ts              纯常量（默认凭据引用名、默认 Base URL、默认 userId），Host 与 Client 共用，不引入 schemastery
-├── config.ts                配置 schema、volatile 包装、normalizeConfig、resolveApiKey、默认访问器（默认常量自 defaults.ts 再导出）
-├── config-validation.ts     校验与规整工具函数
-├── dsh-contracts.ts         对 0.4 运行时的最小手写契约（仅 interface/type + 常量 PLUGIN_ID 等，无 DSH 导入）
-├── dsh-llm-types.d.ts       本地垫片：declare module '@deepseek-ai/dsh-llm/types' 的 MessageSourceMap
-├── sdk-runtime.ts           createRequire 懒加载宿主共享模块（credentials/launch-environment/llm/session）
-├── lifecycle.ts             生命周期核心与控制器（含状态快照与 status()）
-├── lifecycle-types.ts       依赖注入接口与事件 payload 类型
-├── capture.ts               回合采集
-├── recall.ts                查询提取、召回消息构造与插入
-├── payloads.ts              搜索/写回请求构造
-├── write-queue.ts           按会话串行队列
-├── core/                    内联自 @memtensor/memos-cloud-plugin-core（Apache-2.0，9 文件）
-│   ├── index.ts / types.ts / filter.ts / memos-client.ts / memos-errors.ts / memos-response.ts
-│   ├── payloads.ts / recall-projection.ts / serialization.ts
-│   └── README.md            来源与许可说明
-├── client.tsx               Client 入口（settings.section 设置页、locale、内联中英字典、最小宿主服务契约；v0.4 起无 dock）
-├── settings-model.ts        Client 设置页状态模型（草稿/校验/保存/冲突/清除/凭据与镜像订阅；无 React）
-├── preview-host.ts          仅预览：内存版 configForms / 设置镜像 / remote.credentials 模拟宿主
-├── App.tsx / App.css / main.tsx / index.css  本地预览壳（经 preview-host 调用真实 apply()，只渲染设置页并含模拟开关）
-└── vite-env.d.ts
+├── host/                    Host 半边（Node）
+│   ├── index.ts             插件入口：name='dsh-memos' / inject=[] / Config / apply / 类型再导出
+│   ├── config.ts            配置 schema、volatile 包装、normalizeConfig、resolveApiKey、默认访问器（默认常量自 shared/defaults.ts 再导出）
+│   ├── config-validation.ts 校验与规整工具函数
+│   ├── dsh-contracts.ts     对 0.4 运行时的最小手写契约（仅 interface/type + 常量 PLUGIN_ID 等，无 DSH 导入）
+│   ├── dsh-llm-types.d.ts   本地垫片：declare module '@deepseek-ai/dsh-llm/types' 的 MessageSourceMap
+│   ├── sdk-runtime.ts       createRequire 懒加载宿主共享模块（credentials/launch-environment/llm/session）
+│   ├── lifecycle.ts         生命周期核心与控制器（含状态快照与 status()）
+│   ├── lifecycle-types.ts   依赖注入接口与事件 payload 类型
+│   ├── capture.ts           回合采集
+│   ├── recall.ts            查询提取、召回消息构造与插入
+│   ├── payloads.ts          搜索/写回请求构造
+│   ├── write-queue.ts       按会话串行队列
+│   └── core/                内联自 @memtensor/memos-cloud-plugin-core（Apache-2.0，9 文件）
+│       ├── index.ts / types.ts / filter.ts / memos-client.ts / memos-errors.ts / memos-response.ts
+│       ├── payloads.ts / recall-projection.ts / serialization.ts
+│       └── README.md        来源与许可说明
+├── client/                  Client 半边（Web）
+│   ├── client.tsx           Client 入口（settings.section 设置页、locale、内联中英字典、最小宿主服务契约；v0.4 起无 dock）
+│   └── settings-model.ts    Client 设置页状态模型（草稿/校验/保存/冲突/清除/凭据与镜像订阅；无 React）
+├── shared/
+│   └── defaults.ts          纯常量（默认凭据引用名、默认 Base URL、默认 userId），Host 与 Client 共用，不引入 schemastery
+└── preview/                 仅 pnpm dev 本地预览
+    ├── preview-host.ts      内存版 configForms / 设置镜像 / remote.credentials 模拟宿主
+    └── App.tsx / App.css / main.tsx / index.css  本地预览壳（经 preview-host 调用真实 client.tsx 的 apply()，只渲染设置页并含模拟开关）
 
 tests/
 ├── helpers.ts               共用夹具与事件构造器
-├── core/*.spec.ts           core 逻辑（4 个：memos-client、payloads、filter、recall-projection）
-├── settings-model.spec.ts   设置页控制器（27 个用例，内存版 form/mirror/credentials）
-└── *.spec.ts                config、capture、payloads、recall、lifecycle、memos-cloud.contract(live，默认跳过)
+├── host/
+│   ├── core/*.spec.ts       core 逻辑（4 个：memos-client、payloads、filter、recall-projection）
+│   └── *.spec.ts            config、capture、payloads、recall、lifecycle、memos-cloud.contract(live，默认跳过)
+└── client/
+    └── settings-model.spec.ts  设置页控制器（27 个用例，内存版 form/mirror/credentials）
 ```
 
 旧的 `settings-compat.ts` 不移植；`yaml` 依赖删除。旧 `@deepseek-ai/dsh-*` 类型导入全部去掉，改为本地契约（见 §6）。
@@ -163,7 +168,7 @@ DSH 'session/flush' (parallel)          Plugin dispose (ctx.effect cleanup)
 
 ## 4. 模块职责与接口
 
-### 4.1 `src/index.ts`
+### 4.1 `src/host/index.ts`
 
 ```ts
 export const name = 'dsh-memos'
@@ -181,14 +186,14 @@ export type { MemosClientLike, MemosLifecycleController, MemosLifecycleDependenc
 export type { MemosAddRequest, MemosMessage, MemosSearchData, MemosSearchRequest } from './core/index'
 ```
 
-### 4.2 `src/config.ts`（自旧包迁移，依赖调整）
+### 4.2 `src/host/config.ts`（自旧包迁移，依赖调整）
 
 - 类型：`Config`（输入字段全部可选）、`ResolvedConfig`（内部全量解析值，含派生 `addTimeoutMs`）、`ConfigInput = Config | { get(): Config }`、`CredentialAccessor`、`RuntimeAccessors`。
-- 导出：`Config`（schemastery `z.object`，字段见 04）、`RuntimeConfig = z<ConfigInput>({ type:'object', dict: Config.dict!, meta: { ...Config.meta, volatile: true } })`、`configSnapshot`、`normalizeConfig`、`resolveApiKey`、常量 `DEFAULT_API_KEY_ENV='MEMOS_API_KEY'`、`DEFAULT_BASE_URL='https://memos.memtensor.cn/api/openmem/v1'`、`DEFAULT_USER_ID='deepseek-harness-user'`（三者定义在 `src/defaults.ts`，由 `config.ts` 再导出）、`SHORT_TIMEOUT_MS=5000`、`MAX_SYNC_ADD_TIMEOUT_MS=180_000`。
+- 导出：`Config`（schemastery `z.object`，字段见 04）、`RuntimeConfig = z<ConfigInput>({ type:'object', dict: Config.dict!, meta: { ...Config.meta, volatile: true } })`、`configSnapshot`、`normalizeConfig`、`resolveApiKey`、常量 `DEFAULT_API_KEY_ENV='MEMOS_API_KEY'`、`DEFAULT_BASE_URL='https://memos.memtensor.cn/api/openmem/v1'`、`DEFAULT_USER_ID='deepseek-harness-user'`（三者定义在 `src/shared/defaults.ts`，由 `config.ts` 再导出）、`SHORT_TIMEOUT_MS=5000`、`MAX_SYNC_ADD_TIMEOUT_MS=180_000`。
 - `resolveApiKey(config, accessors)` 保持旧顺序；`accessors.launchEnvironment.get(name)` 返回 `{ value } | undefined`。
 - **实现状态**：默认访问器在 `hostSdk.credentials.credentialRef` / `launchEnvironmentOf(ctx)` 不可用时回退为直接构造凭据引用 / `process.env` 读取；离线环境与单测走回退路径，真实宿主导出待实机确认（V-01）。
 
-### 4.3 `src/lifecycle.ts`
+### 4.3 `src/host/lifecycle.ts`
 
 导出：
 
@@ -207,16 +212,16 @@ export const installMemosLifecycle = (
 - 不再包含：`settings.register`、`prepareLegacyMigration`、`MIGRATION_GRACE_MS`、`firstStepReady`、`sessionProjections.stateOf`。
 - `agentPresetOf(ctx, session)`：`agentPresets.presetForSession` → `session.header.agentPreset` 回退；`null` 视为权威空值。
 
-### 4.4 `src/capture.ts`、`src/recall.ts`、`src/payloads.ts`、`src/write-queue.ts`
+### 4.4 `src/host/capture.ts`、`src/host/recall.ts`、`src/host/payloads.ts`、`src/host/write-queue.ts`
 
 自旧包迁移，逻辑不变，变更点：
 
 - `capture.ts`：`readSessionEvents` 保持双路径；`tool/result` 读取兼容 v4 结构；追加面判定优先用 `sdk-runtime` 的 `isAppendSurfaceEvent`，不可用时本地读 `event.surfaceOp`（`undefined` 或 `'append'` 视为追加面）。
-- `recall.ts`：来源声明在 `src/dsh-llm-types.d.ts` 中针对 `@deepseek-ai/dsh-llm/types` 的 `MessageSourceMap` 合并 `plugin:memos-cloud`；`createRecallMessage` 优先调用宿主 `createUserMessage`，失败时手动构造 `{ role:'user', source:{ kind:'plugin:memos-cloud', form:'recall' }, content:[…] }`。
+- `recall.ts`：来源声明在 `src/host/dsh-llm-types.d.ts` 中针对 `@deepseek-ai/dsh-llm/types` 的 `MessageSourceMap` 合并 `plugin:memos-cloud`；`createRecallMessage` 优先调用宿主 `createUserMessage`，失败时手动构造 `{ role:'user', source:{ kind:'plugin:memos-cloud', form:'recall' }, content:[…] }`。
 - `payloads.ts`：纯函数；依赖 `node:crypto` 的 `createHash`。
 - `write-queue.ts`：与旧实现一致（`WeakMap<Session, Promise>` 链、活跃集合、预算）。
 
-### 4.5 `src/core/*`（内联）
+### 4.5 `src/host/core/*`（内联）
 
 9 个文件原样复制（仅改导入路径与去掉包名引用），导出面与原 `@memtensor/memos-cloud-plugin-core` 一致：
 
@@ -254,9 +259,9 @@ interface MemosAddData { success?: boolean; task_id?: string; status?: string }
 interface BaseResponse<T> { code: number; data?: T; message?: string }
 ```
 
-> 以上为概要；实现时以复制过来的 `src/core/types.ts` 为准，不重新设计协议。
+> 以上为概要；实现时以复制过来的 `src/host/core/types.ts` 为准，不重新设计协议。
 
-### 4.6 `src/sdk-runtime.ts`（宿主共享模块懒加载）
+### 4.6 `src/host/sdk-runtime.ts`（宿主共享模块懒加载）
 
 ```ts
 interface HostSdk {
@@ -276,9 +281,9 @@ export const hostSdk = createHostSdk(createRequire(import.meta.url))
   - `hostSdk.launchEnvironment.launchEnvironmentOf?.(ctx)` → 未导出时回退 `ctx.get('launchEnvironment')` / `process.env`。
 - 由于插件包是 ESM 且以 `createRequire(import.meta.url)` 解析宿主共享模块，0.4 宿主必须能解析 `@deepseek-ai/dsh-*`；实机验证为 V-01。若不可用，所有调用点已有降级路径。
 
-### 4.7 状态快照（在 `src/lifecycle.ts` 内，P1）
+### 4.7 状态快照（在 `src/host/lifecycle.ts` 内，P1）
 
-- 维护 `MemosStatusSnapshot`（只读、JSON 安全，类型定义在 `src/lifecycle-types.ts`）：
+- 维护 `MemosStatusSnapshot`（只读、JSON 安全，类型定义在 `src/host/lifecycle-types.ts`）：
   ```ts
   interface MemosStatusSnapshot {
     active: boolean            // dispose 开始后为 false
@@ -296,7 +301,7 @@ export const hostSdk = createHostSdk(createRequire(import.meta.url))
 ### 4.8 Client 设置页（v0.3 新增，v0.4 移除 dock）
 
 ```text
-src/client.tsx    apply(ctx)：
+src/client/client.tsx    apply(ctx)：
   ├─ ctx.effect(locale.register('dsh-memos', { en, zh }))
   └─ ctx.inject(['configForms', 'remote', 'remote:credentials'], (scope) => {
         const controller = new MemosSettingsController({
@@ -312,8 +317,8 @@ src/client.tsx    apply(ctx)：
      })
 ```
 
-- `MemosSettingsController`（`src/settings-model.ts`）不依赖 React/DOM，暴露 `getSnapshot()` / `subscribe()` / `start()` / `editApiKey()` / `editBaseURL()` / `setBaseURLToDefault()` / `discard()` / `save()` / `clearStoredKey()` / `handleCredentialEvent(ref)` / `handleReconnect()` / `dispose()`；组件用 `useSyncExternalStore` 订阅。
-- 数据来源与写入：配置快照/变更走 `configForms.get('dsh-memos')`（`{ status, value, base, user, revision, writable }`、`mutate([{ op: 'set'|'unset', path: ['baseURL'], value? }], expectedRevision)`，返回 `false` 表示被拒绝）；字面密钥是否已设置读取设置镜像 `describe().getSnapshot().view.namespaces[].secrets`（`path: ['apiKey']`, `set`）；密钥读写走 `remote.credentials.describe([ref])` / `.set(ref, key)` / `.unset(ref)`（`RemoteResult`，成功 `{ ok: true, value }`、失败 `{ ok: false, error }`）。默认凭据引用名与默认 Base URL 来自 `src/defaults.ts`。
+- `MemosSettingsController`（`src/client/settings-model.ts`）不依赖 React/DOM，暴露 `getSnapshot()` / `subscribe()` / `start()` / `editApiKey()` / `editBaseURL()` / `setBaseURLToDefault()` / `discard()` / `save()` / `clearStoredKey()` / `handleCredentialEvent(ref)` / `handleReconnect()` / `dispose()`；组件用 `useSyncExternalStore` 订阅。
+- 数据来源与写入：配置快照/变更走 `configForms.get('dsh-memos')`（`{ status, value, base, user, revision, writable }`、`mutate([{ op: 'set'|'unset', path: ['baseURL'], value? }], expectedRevision)`，返回 `false` 表示被拒绝）；字面密钥是否已设置读取设置镜像 `describe().getSnapshot().view.namespaces[].secrets`（`path: ['apiKey']`, `set`）；密钥读写走 `remote.credentials.describe([ref])` / `.set(ref, key)` / `.unset(ref)`（`RemoteResult`，成功 `{ ok: true, value }`、失败 `{ ok: false, error }`）。默认凭据引用名与默认 Base URL 来自 `src/shared/defaults.ts`。
 - 不注册 `conversation.composer.dock`、不读取 `settingsNavigation`（v0.4 已移除 dock 卡片与「打开设置」按钮）；Client 不向会话输入框添加任何 UI。
 - 不接触 Host 状态快照，也不发起 MemOS 请求；不在插件层调用 `ctx.reflect.provide` 等内部机制（`settingsNavigation` 由官方 `ui-settings-general` 提供）。详细状态机与文案见 [05-ui-design.md](./05-ui-design.md)。
 
@@ -325,14 +330,14 @@ src/client.tsx    apply(ctx)：
 | `writes` 队列 | `SessionWriteQueue` | 插件生命周期 | 会话内串行、跨会话并行 |
 | `searches` | `Set<Promise>` | 插件生命周期 | 仅用于 `drain()` 追踪，不阻塞新搜索 |
 | `warned` | `Set<string>` | 插件生命周期 | 告警去重（按 area+描述） |
-| 状态快照 | `status.ts` | 插件生命周期 | 只读观测，不含敏感数据 |
+| 状态快照 | `src/host/lifecycle.ts` 内存 | 插件生命周期 | 只读观测，不含敏感数据 |
 | 配置 | 宿主传入（活引用/禁用时对象） | 宿主管理 | 每次调用 `normalizeConfig` 求值 |
 
 不变量：插件不写会话日志，不持有跨会话全局队列；不使用定时器轮询；唯一长期定时器是每次召回/等待的短超时并保证清理。
 
 ## 6. 宿主 0.4 契约（最小手写，集中放置）
 
-需要声明的宿主类型/结构（放 `src/dsh-contracts.ts`，运行时仅导出 `PLUGIN_ID` 等常量；跨模块的 LLM 来源声明放 `src/dsh-llm-types.d.ts`）：
+需要声明的宿主类型/结构（放 `src/host/dsh-contracts.ts`，运行时仅导出 `PLUGIN_ID` 等常量；跨模块的 LLM 来源声明放 `src/host/dsh-llm-types.d.ts`）：
 
 ```ts
 // 事件负载（与 cordis_inspect 0.4.0-rc.1 目录一致）
@@ -361,14 +366,14 @@ interface Context {
 }
 ```
 
-> 注意：模板的 `apply(ctx, config)` 中 `ctx` 由宿主注入；实现时以 0.4 的有效契约为准，并在 `src/dsh-contracts.ts` 顶部注释来源（DSH 0.4.0-rc.1 `cordis_inspect` 目录）。模板中 `ToolDefinition` 等与演示工具相关的类型已删除。
+> 注意：模板的 `apply(ctx, config)` 中 `ctx` 由宿主注入；实现时以 0.4 的有效契约为准，并在 `src/host/dsh-contracts.ts` 顶部注释来源（DSH 0.4.0-rc.1 `cordis_inspect` 目录）。模板中 `ToolDefinition` 等与演示工具相关的类型已删除。
 
 ## 7. 关键设计决策（ADR）
 
 | ADR | 决策 | 理由 | 代价 |
 | --- | --- | --- | --- |
 | ADR-01 | 沿用模板身份（`@local/dsh-memos` / `dsh-memos`） | 保持模板脚手架、自检脚本与 Client 模块 id 不变；发布改名是独立事项 | 不能无缝覆盖旧 `memos-cloud` 行；需要 README 说明（Q-01） |
-| ADR-02 | 内联 core 到 `src/core/` | 去除 private workspace 依赖，独立构建/发布 | core 升级需手动同步；已保留来源与测试 |
+| ADR-02 | 内联 core 到 `src/host/core/` | 去除 private workspace 依赖，独立构建/发布 | core 升级需手动同步；已保留来源与测试 |
 | ADR-03 | 不静态依赖 DSH 包，用最小手写契约 + 懒加载 | 模板明确约定；兼容 0.4.0-rc 的快速迭代；避免把预览版类型固化进构建 | 需要实机验证导出（V-01/02/06）；契约需随 DSH 版本人工核对 |
 | ADR-04 | 召回来源 kind 继续用 `plugin:memos-cloud` | 宿主 v3→v4 迁移已识别该 kind；消息来源是会话数据格式的一部分，改名会制造不兼容 | 与插件名 `dsh-memos` 不同，需在代码注释与 README 说明 |
 | ADR-05 | 不移植旧配置自动迁移 | 0.4 配置命名空间随行 id 变化；迁移旧 `memos-cloud` 行依赖旧宿主结构 | 老用户需手工复制配置（README 给出步骤）；保留 P2 选项 |

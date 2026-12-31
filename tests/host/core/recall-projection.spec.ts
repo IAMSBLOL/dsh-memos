@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectRecall } from '../../src/core/recall-projection.ts'
+import { projectRecall } from '../../../src/host/core/recall-projection.ts'
 
 describe('projectRecall', () => {
   it('projects facts and preferences using documented fallbacks', () => {

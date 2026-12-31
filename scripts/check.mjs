@@ -109,20 +109,20 @@ await check('typescript: tsconfig type-checks src and tests without emitting', (
   assert.equal(options.outDir, undefined, 'tsc must not emit; tsdown and Vite own dist/');
   assert.deepEqual(tsconfig.include, ['src', 'tests']);
   for (const file of [
-    'src/index.ts',
-    'src/client.tsx',
-    'src/defaults.ts',
-    'src/settings-model.ts',
-    'src/preview-host.ts',
-    'src/main.tsx',
-    'src/App.tsx',
-    'src/vite-env.d.ts',
-    'src/lifecycle.ts',
-    'src/config.ts',
+    'src/host/index.ts',
+    'src/client/client.tsx',
+    'src/shared/defaults.ts',
+    'src/client/settings-model.ts',
+    'src/preview/preview-host.ts',
+    'src/preview/main.tsx',
+    'src/preview/App.tsx',
+    'src/preview/vite-env.d.ts',
+    'src/host/lifecycle.ts',
+    'src/host/config.ts',
     'tests/helpers.ts',
-    'tests/lifecycle.spec.ts',
-    'tests/capture.spec.ts',
-    'tests/settings-model.spec.ts',
+    'tests/host/lifecycle.spec.ts',
+    'tests/host/capture.spec.ts',
+    'tests/client/settings-model.spec.ts',
     'tsdown.config.ts',
     'vite.config.ts',
     'index.html',
@@ -135,14 +135,14 @@ await check('vite: client library build and standard React preview app are wired
   const viteConfig = read('vite.config.ts');
   assert.match(viteConfig, /from ['"]@vitejs\/plugin-react['"]/, 'vite.config.ts should use @vitejs/plugin-react');
   assert.match(viteConfig, /\bplugins:\s*\[\s*react\(\)\s*\]/, 'vite.config.ts should register the React plugin');
-  assert.match(viteConfig, /entry:\s*['"]src\/client\.tsx['"]/, 'Vite lib entry should be src/client.tsx');
+  assert.match(viteConfig, /entry:\s*['"]src\/client\/client\.tsx['"]/, 'Vite lib entry should be src/client/client.tsx');
   assert.match(viteConfig, /formats:\s*\[\s*['"]cjs['"]\s*\]/, 'DSH loads a CJS factory bundle');
   assert.match(viteConfig, /['"]react['"]\s*,\s*['"]react\/jsx-runtime['"]/, 'react and react/jsx-runtime must stay external');
   assert.match(viteConfig, /__ModuleLoader__\.load/, 'vite.config.ts should wrap the bundle in the DSH module loader');
-  assert.match(read('index.html'), /<script\s+type="module"\s+src="\/src\/main\.tsx"><\/script>/, 'index.html should load src/main.tsx like a standard Vite React app');
-  assert.match(read('src/main.tsx'), /createRoot\(document\.getElementById\(['"]root['"]\)!\)/, 'src/main.tsx should mount the preview app');
-  assert.match(read('src/App.tsx'), /from ['"]\.\/preview-host['"]/, 'the preview app should mount the simulated host');
-  assert.match(read('src/preview-host.ts'), /from ['"]\.\/client['"]/, 'the preview host should exercise the real src/client.tsx');
+  assert.match(read('index.html'), /<script\s+type="module"\s+src="\/src\/preview\/main\.tsx"><\/script>/, 'index.html should load src/preview/main.tsx like a standard Vite React app');
+  assert.match(read('src/preview/main.tsx'), /createRoot\(document\.getElementById\(['"]root['"]\)!\)/, 'src/preview/main.tsx should mount the preview app');
+  assert.match(read('src/preview/App.tsx'), /from ['"]\.\/preview-host['"]/, 'the preview app should mount the simulated host');
+  assert.match(read('src/preview/preview-host.ts'), /from ['"]\.\.\/client\/client['"]/, 'the preview host should exercise the real src/client/client.tsx');
   const source = read('dist/client.js');
   assert.match(source, /window\.__ModuleLoader__\.load\(/, 'dist/client.js should start with the loader call');
   assert.ok(!/\brequire\(["']react-dom/.test(source), 'dist/client.js must not pull react-dom into the plugin runtime');
@@ -604,20 +604,20 @@ await check('repository: tests, provenance, license and docs are present', () =>
   assert.equal(pkg.devDependencies?.vitest?.length > 0, true);
   for (const file of [
     'tests/helpers.ts',
-    'tests/lifecycle.spec.ts',
-    'tests/capture.spec.ts',
-    'tests/config.spec.ts',
-    'tests/recall.spec.ts',
-    'tests/settings-model.spec.ts',
-    'tests/payloads.spec.ts',
-    'tests/memos-cloud.contract.spec.ts',
-    'tests/core/filter.spec.ts',
-    'tests/core/memos-client.spec.ts',
-    'tests/core/payloads.spec.ts',
-    'tests/core/recall-projection.spec.ts',
-    'src/core/README.md',
-    'src/core/index.ts',
-    'src/core/memos-client.ts',
+    'tests/host/lifecycle.spec.ts',
+    'tests/host/capture.spec.ts',
+    'tests/host/config.spec.ts',
+    'tests/host/recall.spec.ts',
+    'tests/client/settings-model.spec.ts',
+    'tests/host/payloads.spec.ts',
+    'tests/host/memos-cloud.contract.spec.ts',
+    'tests/host/core/filter.spec.ts',
+    'tests/host/core/memos-client.spec.ts',
+    'tests/host/core/payloads.spec.ts',
+    'tests/host/core/recall-projection.spec.ts',
+    'src/host/core/README.md',
+    'src/host/core/index.ts',
+    'src/host/core/memos-client.ts',
     'LICENSE',
     'LICENSE-NOTE.md',
   ]) {
@@ -625,9 +625,9 @@ await check('repository: tests, provenance, license and docs are present', () =>
   }
   const readme = read('README.md');
   assert.ok(readme.includes('## 实机冒烟'), 'README.md must document live smoke testing');
-  const coreReadme = read('src/core/README.md');
-  assert.ok(coreReadme.includes('Apache-2.0'), 'src/core/README.md must state the upstream license');
-  assert.ok(coreReadme.includes('packages/core'), 'src/core/README.md must name the upstream source');
+  const coreReadme = read('src/host/core/README.md');
+  assert.ok(coreReadme.includes('Apache-2.0'), 'src/host/core/README.md must state the upstream license');
+  assert.ok(coreReadme.includes('packages/core'), 'src/host/core/README.md must name the upstream source');
   const license = read('LICENSE');
   assert.ok(license.includes('Apache License') && license.includes('Version 2.0'), 'LICENSE must be the Apache-2.0 text');
   const note = read('LICENSE-NOTE.md');

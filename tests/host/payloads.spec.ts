@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeConfig } from '../src/config.ts'
+import { normalizeConfig } from '../../src/host/config.ts'
 import {
   buildAddPayload,
   buildSearchPayload,
   conversationIdFor,
   memosSource,
-} from '../src/payloads.ts'
-import type { MemosMessage } from '../src/core/index'
+} from '../../src/host/payloads.ts'
+import type { MemosMessage } from '../../src/host/core/index'
 
 const messages: MemosMessage[] = [
   { id: 'user-1', role: 'user', content: 'question', chat_time: '2026-08-14T12:00:00.000Z' },

@@ -3,8 +3,8 @@ import {
   buildEffectiveFilter,
   isPerSourceFilter,
   validateFilter,
-} from '../../src/core/filter.ts'
-import type { JsonObject } from '../../src/core/types.ts'
+} from '../../../src/host/core/filter.ts'
+import type { JsonObject } from '../../../src/host/core/types.ts'
 
 describe('validateFilter', () => {
   it.each([

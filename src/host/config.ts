@@ -1,7 +1,7 @@
 import { hostSdk } from './sdk-runtime'
 import z from '@deepseek-ai/schemastery'
-// 默认值定义在 defaults.ts，供 Web 设置页与 Host 共用，避免 Web 包导入 Schemastery。
-import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL, DEFAULT_USER_ID } from './defaults'
+// 默认值定义在 shared/defaults.ts，供 Web 设置页与 Host 共用，避免 Web 包导入 Schemastery。
+import { DEFAULT_API_KEY_ENV, DEFAULT_BASE_URL, DEFAULT_USER_ID } from '../shared/defaults'
 import { buildEffectiveFilter, validateFilter } from './core/index'
 import type { JsonObject, MemosInfo } from './core/index'
 import type {
