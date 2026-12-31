@@ -1,6 +1,6 @@
 {
   "name": "@iamsb/dsh-memos",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "MemOS cloud memory plugin for DeepSeek Harness 0.4: recalls relevant memories before each turn and saves completed turns to MemOS in the background.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/IAMSBLOL/dsh-memos#readme",
