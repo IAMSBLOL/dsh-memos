@@ -125,16 +125,16 @@ dsh-memos/
 
 ### 首次发布与 npm Trusted Publishing（一次性）
 
-当前 `package.json` 版本为 `0.0.0`，`.changeset/initial-release.md` 会把首个正式版本提升到 `0.1.0`。npm 只能为已存在的包配置 Trusted Publisher，推荐用 staged publishing 创建占位：
+当前 `package.json` 版本为 `0.0.0`，`.changeset/initial-release.md` 会把首个正式版本提升到 `0.1.0`。npm 只能为已存在的包配置 Trusted Publisher，首次发布需用 staged publishing 创建公开占位；占位只用于让包名和包设置出现，不是正式发布：
 
-1. 在仓库根目录运行 `pnpm install && pnpm build && npm pack --dry-run` 核对包内容；确认 `npm whoami` 是拥有 `@iamsb` scope 的账号且已开启 2FA（需要 npm ≥ 11.15.0，Node.js ≥ 22.14.0）。
-2. 运行 `npm stage publish --access public`。这会在 npm 生成公开占位版本 `0.0.0-stage`，**不要审批这个占位版本**。
+1. 在仓库根目录运行 `pnpm install && pnpm build && npm pack --dry-run` 核对包内容；确认 `npm whoami` 已登录准备发布该包的 npm 账号且账号已开启 2FA（需要 npm ≥ 11.15.0，Node.js ≥ 22.14.0）。
+2. 先运行 `npm login`（如尚未登录），再运行 `npm stage publish --access public`。该命令会提交一个待审批的 staged 版本，并在包尚不存在时创建一个公开占位版本 `0.0.0-stage`；staged 内容在审批前不公开，**不要 approve 它**。
 3. 配置 Trusted Publisher（二选一）：
    - 网页：npmjs.com → `@iamsb/dsh-memos` → Settings → Trusted publishing → Add publisher：GitHub owner `IAMSBLOL`、repository `dsh-memos`、workflow filename `release.yml`（只写文件名）、environment 留空；**Allowed actions 必须允许 `npm publish`**（新建配置默认可能只允许 `npm stage publish`）。
-   - 命令行：`npm trust github @iamsb/dsh-memos --repo IAMSBLOL/dsh-memos --file release.yml --allow-publish`（不需要 `--environment`）。
-4. 在 GitHub 仓库 Settings → Actions → General 中勾选 **Allow GitHub Actions to create and approve pull requests**（Version Packages PR 需要；建议 Workflow permissions 选 **Read and write permissions**）。本项目不需要配置 `NPM_TOKEN` 或其他发布 secret。
-5. 推送当前代码后，CI 会创建 Version Packages PR；合并它触发 `release.yml` 发布 `0.1.0`（通过 `id-token: write` 走 OIDC）。Trusted Publisher 配置后需在 2 天内完成首次发布，否则会过期，需要重新配置。
-6. 发布成功后运行 `npm stage list @iamsb/dsh-memos` 找到占位记录并执行 `npm stage reject <stage-id>`（`0.0.0-stage` 占位版本号会保留，但 staged 文件被删除）。随后可在包 Settings → Publishing access 选择 **Require two-factor authentication and disallow tokens** 收紧权限。
+   - 命令行：`npm trust github '@iamsb/dsh-memos' --repo IAMSBLOL/dsh-memos --file release.yml --allow-publish -y`（不需要 `--environment`）。
+4. 在 GitHub 仓库 Settings → Actions → General 中勾选 **Allow GitHub Actions to create and approve pull requests**（Version Packages PR 需要）；**Workflow permissions 保持默认的 Read 即可**，发布工作流已在 job 级显式声明 `contents: write` / `pull-requests: write`。本项目不需要配置 `NPM_TOKEN` 或其他发布 secret。
+5. 在 GitHub 上，Release 工作流会创建或更新 Version Packages PR。合并它后，`release.yml` 在 `main` 上运行 `pnpm test` / `pnpm check`，再执行 `changeset publish` 发布 `0.1.0`（通过 `id-token: write` 走 OIDC）。Trusted Publisher 配置后需在 **2 天内**完成首次发布，否则配置过期需重新配置。由 `GITHUB_TOKEN` 创建的 Version Packages PR 不会自动触发 `pull_request` 的 CI（GitHub 防递归触发），发布前门禁由 Release 工作流在 `main` 上执行。
+6. 配置好 Trusted Publisher 后、合并 Version Packages PR 前，运行 `npm stage list @iamsb/dsh-memos` 找到刚才的 staged 版本（不是公开的 `0.0.0-stage` 占位）并执行 `npm stage reject <stage-id>`（需要 2FA）；`0.0.0-stage` 占位版本号会保留，但 staged 内容会被删除。发布成功后可用 `npm view @iamsb/dsh-memos version` 核对；随后可在包 Settings → Publishing access 选择 **Require two-factor authentication and disallow tokens** 收紧权限。
 
 参考：[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers)、[npm staged publishing](https://docs.npmjs.com/staged-publishing)。
 
