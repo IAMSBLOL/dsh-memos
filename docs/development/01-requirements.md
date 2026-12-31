@@ -1,7 +1,7 @@
 # 01 · 需求规格说明（SRS）
 
 > 版本：v0.2（实现后修订）· 2026-12-30
-> 适用仓库：`D:\2026\dsh-memos`（`@local/dsh-memos` 模板）
+> 适用仓库：`D:\2026\dsh-memos`（包名 `@iamsb/dsh-memos`）
 > 目标运行环境：DeepSeek Harness 0.4.0-rc.1
 
 ## 1. 背景与目标
@@ -13,7 +13,7 @@
 - 召回消息来源声明在 `@deepseek-ai/dsh-llm` 根模块，而 0.4.0-alpha.3 起要求声明在 `@deepseek-ai/dsh-llm/types`；
 - 设置注册走旧 `settings.register(namespace, schema, { base, validate })`，而 0.4 的 `settings` 服务只剩 `configure / describe / update / replace / mutate`，插件 Config 由宿主直接投影成表单。
 
-当前 `@local/dsh-memos` 模板则是能构建、能加载的**空壳**：只有一个演示工具 `memos_ping` 和一张说明卡片，不与 MemOS 通信。
+初始模板则是能构建、能加载的**空壳**：只有一个演示工具 `memos_ping` 和一张说明卡片，不与 MemOS 通信。
 
 **目标**：把经过验证的记忆行为（召回、写回、串行队列、多 agent 归因、失败安全）迁移到 0.4 模板上，形成一个可独立构建、可安装、可观测、失败安全的 MemOS 记忆插件，并在 Client 端提供设置页（v0.3 增补：API Key 与 Base URL，见 FR-15；v0.4 按用户要求移除会话输入框下方的说明卡片，只保留设置页）。
 
@@ -256,7 +256,7 @@
 - **AC-08**：写回请求字段与 04 的映射表逐项一致，包括 `info.integration='deepseek-harness'`、`dsh_origin`、`dsh_tags`、`dsh_agent_preset`、长会话 id 的 sha256 形式。
 - **AC-09**：同一会话写回严格串行、跨会话并行；`session/flush` 仅等待当前会话；卸载时新事件被忽略、在途搜索被取消、写队列在预算内被等待；超时仅告警。
 - **AC-10**：`multiAgentMode=true` 时 `agent_id` 取预设；`presetForSession` 返回 `null` 时回退 `config.agentId`，不读取已移除的 `sessionProjections.stateOf`。
-- **AC-11**：Client 在 zh/en 下渲染设置页对应文案，不出现密钥、Authorization 或记忆正文；zh/en key 集合一致且所有字面量 `t('…')` 键都存在；仅注册 `settings.section` 一个槽位（`id: 'memos'` / `order: 40` / label 函数 / locale `dsh-memos`），不注册任何 dock / 输入框槽位；模块 id（`@local/dsh-memos`）契约检查通过；`pnpm check` 的 client contract 组验证。
+- **AC-11**：Client 在 zh/en 下渲染设置页对应文案，不出现密钥、Authorization 或记忆正文；zh/en key 集合一致且所有字面量 `t('…')` 键都存在；仅注册 `settings.section` 一个槽位（`id: 'memos'` / `order: 40` / label 函数 / locale `dsh-memos`），不注册任何 dock / 输入框槽位；模块 id（`@iamsb/dsh-memos`）契约检查通过；`pnpm check` 的 client contract 组验证。
 - **AC-13（v0.3 增补）**：设置页只暴露 API Key 与 Base URL；密钥只写不读、经宿主凭据服务保存/清除，Base URL 经 `configForms` 按 revision 提交且冲突保留草稿；密钥状态五种来源判定正确；`settings.section` 注册/清理通过契约检查；`tests/client/settings-model.spec.ts` 27 用例通过；本地预览 QA 通过（真实 DSH GUI 验证仍归 AC-12）。
 - **AC-12**：在 DSH 0.4.0-rc.1 上按 06 的步骤加载插件（隔离 profile 优先），Host 激活日志无错误、`/dsh-memos` 配置行出现在 Settings、对话触发召回与写回可用（无 Key 时为清晰的未配置状态）；该条为实机验证项。**截至 2026-12-30 已在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中完成设置页 GUI 冒烟（v0.3 时还验证了 dock「打开设置」入口）；v0.4 移除 dock 后未重跑；desktop profile 未改动，真实 MemOS 后端的召回/写入未验证（步骤见 06 §6）。**
 
@@ -271,8 +271,8 @@
 
 | 编号 | 问题 | 当前默认决策 |
 | --- | --- | --- |
-| Q-01 | 包名与插件行 id 是否沿用模板 `@local/dsh-memos` / `dsh-memos`，还是改为发布名（如 `@memtensor/memos-cloud-dsh-plugin` / 行 id `memos-cloud`）？后者影响就地升级旧用户与 Settings 配置命名空间 | 沿用模板；改名另行处理 |
+| Q-01 | 包名与插件行 id 如何确定？发布名与旧插件不一致时，就地升级旧用户与 Settings 配置命名空间会受影响 | 包名采用 `@iamsb/dsh-memos`，行 id 保持 `dsh-memos`；不改用旧 `memos-cloud` 身份 |
 | Q-02 | 是否需要自动迁移旧插件 `settings.yaml` 的 `memos-cloud` 节（旧 `settings-compat.ts`，需 `yaml` 依赖与 `profileContext`/`configEditor` 服务）？ | v1 不做，P2 备选 |
 | Q-03 | Client 是否满足于信息性设置页（v1 已实现），还是需要显示实时状态/快捷开关？ | v1 仅设置页（v0.4 起无输入框下方 UI）；实时状态与开关留待 P2 |
 | Q-04 | 是否允许把新插件安装进本机 DSH desktop profile 做实机冒烟（会改动用户 profile 配置）？ | 先隔离 profile，无则请求确认；截至 2026-12-30 未执行任何安装 |
-| Q-05 | 是否需要产出可发布的 tarball/版本号策略与 CHANGELOG？ | v1 仅本地包，版本保持 0.1.0 |
+| Q-05 | 是否需要产出可发布的 tarball/版本号策略与 CHANGELOG？ | 使用 Changesets 管理发布；当前版本 0.0.0，首个小版本发布 0.1.0 |

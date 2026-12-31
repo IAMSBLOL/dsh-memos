@@ -1,5 +1,5 @@
 /**
- * @local/dsh-memos — Host half (TypeScript source, compiled to dist/index.js).
+ * @iamsb/dsh-memos — Host half (TypeScript source, compiled to dist/index.js).
  *
  * Recalls MemOS cloud memories before the first model step of a turn and
  * captures completed turns for later recall. All memory IO is fail-open: a

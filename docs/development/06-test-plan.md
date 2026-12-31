@@ -38,7 +38,7 @@ L6 手工 UI QA：本地预览已执行（v0.3 阶段 headless Chrome 15 步，�
 | metadata | `locale/*.json` 的 `meta`：title 含 MemOS、description、detail 指向的详情文档存在且为单行图片；en/zh title 不同 |
 | artwork | `icon.svg`（36×36，≤256KiB）、`docs/preview.svg`（640×360，≤1MiB），禁止 script/style/text/foreignObject/事件属性/href |
 | host contract | 动态 `import dist/index.js`：`name='dsh-memos'`、`inject=[]`、`apply` 函数；`Config` 的 `~standard.validate` 通过默认值与非法值用例；假宿主 `apply` 后注册 3 个监听（`agent/pre-step` 带 `{prepend:true}`、`session/event`、`session/flush`）、1 个 effect、1 个 `internal/config` 验证器；清理函数执行后全部注销且幂等 |
-| client contract | `vm` 加载 `dist/client.js`：模块 id `@local/dsh-memos`、factory 仅 `require('react')` 与 `react/jsx-runtime`、`dsh.client.inject` 三项（locale / ui-settings / api-remotes）、en/zh 字典键一致、所有字面量 `t('…')` 键都在字典中；假宿主含 `configForms`（`get` 快照 + `mutate` + `describe` 镜像）与 `remote.credentials`（`describe/set/unset`），校验 `ctx.inject` 依赖、`whileServed(['dsh-memos'], …)` 包裹；**只**注册 `settings.section` 一个槽位（id `memos` / order 40 / label 函数，返回运行时语言下的 `MemOS 记忆` / locale `dsh-memos`），并断言未注册任何 dock 槽位（`conversation.composer.dock`）；外层清理（locale、ctx.inject 启动项）与内层清理（section inject、whileServed、section slot）均为幂等调用一次并释放全部注册 |
+| client contract | `vm` 加载 `dist/client.js`：模块 id `@iamsb/dsh-memos`、factory 仅 `require('react')` 与 `react/jsx-runtime`、`dsh.client.inject` 三项（locale / ui-settings / api-remotes）、en/zh 字典键一致、所有字面量 `t('…')` 键都在字典中；假宿主含 `configForms`（`get` 快照 + `mutate` + `describe` 镜像）与 `remote.credentials`（`describe/set/unset`），校验 `ctx.inject` 依赖、`whileServed(['dsh-memos'], …)` 包裹；**只**注册 `settings.section` 一个槽位（id `memos` / order 40 / label 函数，返回运行时语言下的 `MemOS 记忆` / locale `dsh-memos`），并断言未注册任何 dock 槽位（`conversation.composer.dock`）；外层清理（locale、ctx.inject 启动项）与内层清理（section inject、whileServed、section slot）均为幂等调用一次并释放全部注册 |
 | repository | 测试文件（含 `tests/client/settings-model.spec.ts`）、`tests/host/core`、`src/host/core/README.md`（来源与 Apache-2.0）、内联 core 入口、`LICENSE` 全文、`LICENSE-NOTE.md`、README 的实机冒烟章节 |
 
 ## 4. 单元测试文件与覆盖点（`tests/`）
@@ -118,4 +118,4 @@ L6 手工 UI QA：本地预览已执行（v0.3 阶段 headless Chrome 15 步，�
 ## 9. 风险与回滚
 
 - 0.4.0-rc 期间宿主 API 仍可能变化（V-01..V-08 中尚未实机确认的项）。
-- 回滚：本轮未改动用户 desktop profile 与全局配置（实机验证使用临时 `DSH_HOME` 的隔离 profile）；新插件为独立包 `@local/dsh-memos`，在 profile 中移除 `dsh-memos` 行（含设置页写入的 `config.baseURL`）并卸载 bundle 即可；仓库内 `cordis.patch.yml` 仅插入 Loader 行，不含 `apply` 或 `config`。
+- 回滚：本轮未改动用户 desktop profile 与全局配置（实机验证使用临时 `DSH_HOME` 的隔离 profile）；新插件为独立包 `@iamsb/dsh-memos`，在 profile 中移除 `dsh-memos` 行（含设置页写入的 `config.baseURL`）并卸载 bundle 即可；仓库内 `cordis.patch.yml` 仅插入 Loader 行，不含 `apply` 或 `config`。

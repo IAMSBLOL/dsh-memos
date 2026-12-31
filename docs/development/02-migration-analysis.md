@@ -64,7 +64,7 @@
 
 | # | 议题 | 旧实现 | 0.4 事实 | 新方案（决策） |
 | --- | --- | --- | --- | --- |
-| M-01 | 包身份与行 id | 包 `@memtensor/memos-cloud-dsh-plugin`，行 id `memos-cloud`，`name='memos-cloud'` | 模板为 `@local/dsh-memos`、行 id `dsh-memos` | 沿用模板（`dsh-memos`），不改发布名；发布/就地升级另议（Q-01） |
+| M-01 | 包身份与行 id | 包 `@memtensor/memos-cloud-dsh-plugin`，行 id `memos-cloud`，`name='memos-cloud'` | 模板行 id 为 `dsh-memos`；发布包名可独立变更 | 包名为 `@iamsb/dsh-memos`，行 id 沿用 `dsh-memos`；不自动接管旧 `memos-cloud` 行（Q-01） |
 | M-02 | 来源类型声明 | `declare module '@deepseek-ai/dsh-llm' { interface MessageSourceMap { … } }` | 必须声明在 `@deepseek-ai/dsh-llm/types` | 改为在本地类型垫片中对 `@deepseek-ai/dsh-llm/types` 的 `MessageSourceMap` 声明 `'plugin:memos-cloud'`；运行时来源字符串不变（`plugin:memos-cloud`，保持宿主 v3→v4 迁移可识别） |
 | M-03 | 设置注册 | 旧宿主 `settings.register('memos-cloud', schema, { base, validate })`；新宿主走迁移 | 0.4 `settings` 无 `register`；Config 由宿主投影 | 删除 `settings.register` 路径与 `internal/config` 可选挂接（如 0.4 仍支持则保留）；配置命名空间随插件行 id（`dsh-memos`）由宿主管理 |
 | M-04 | 配置模型 | `RuntimeConfig` volatile 包装 + `configSnapshot` + `normalizeConfig` | 模板依赖 `@deepseek-ai/schemastery ~3.21.0`（旧 ~3.18.5） | 保留 volatile 包装与 `configSnapshot`；确认 `role('secret')`/`role('credential-ref')`/`meta` 在 3.21 可用；字段不变 |

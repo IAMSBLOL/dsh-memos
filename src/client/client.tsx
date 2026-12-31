@@ -1,5 +1,5 @@
 /**
- * @local/dsh-memos — Web 半边（普通 TSX 源码，`pnpm build` 由 Vite 库模式打包到 dist/client.js，
+ * @iamsb/dsh-memos — Web 半边（普通 TSX 源码，`pnpm build` 由 Vite 库模式打包到 dist/client.js，
  * 配置见 vite.config.ts；`pnpm dev` 的本地预览壳 src/preview/App.tsx 也直接调用这里的 apply()）。
  *
  * 这里就是普通的 ES 模块 + JSX：`import { useState } from 'react'`。

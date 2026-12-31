@@ -13,7 +13,7 @@ import vm from 'node:vm';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const PACKAGE_NAME = '@local/dsh-memos';
+const PACKAGE_NAME = '@iamsb/dsh-memos';
 const NAMESPACE = 'dsh-memos';
 
 const failures = [];
@@ -67,8 +67,11 @@ function assertNoActiveSvg(svg, label) {
 
 await check('manifest: package identity, engines and DSH bundle fields', () => {
   assert.equal(pkg.name, PACKAGE_NAME);
-  assert.equal(pkg.version, '0.1.0');
-  assert.equal(pkg.private, true);
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'package version must be valid semver');
+  assert.equal(pkg.publishConfig?.access, 'public');
+  assert.equal(pkg.publishConfig?.registry, 'https://registry.npmjs.org/');
+  assert.equal(pkg.repository?.url, 'https://github.com/IAMSBLOL/dsh-memos.git');
+  assert.notEqual(pkg.private, true, 'package must not be private when publishing');
   assert.equal(pkg.type, 'module');
   assert.equal(pkg.license, 'Apache-2.0');
   assert.equal(pkg.engines?.dsh, '^0.4.0-rc.1');
@@ -90,8 +93,14 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
   }
   assert.equal(pkg.scripts?.dev, 'vite');
   assert.equal(pkg.scripts?.build, 'tsdown && vite build');
+  assert.equal(pkg.scripts?.prepare, 'pnpm run build');
   assert.equal(pkg.scripts?.test, 'vitest run');
   assert.equal(pkg.scripts?.typecheck, 'tsc -p tsconfig.json');
+  assert.equal(pkg.scripts?.changeset, 'changeset');
+  assert.equal(pkg.scripts?.version, 'changeset version');
+  assert.equal(pkg.scripts?.release, 'pnpm run build && changeset publish');
+  assert.equal(pkg.devDependencies?.['@changesets/cli'], '2.31.1');
+  assert.equal(pkg.packageManager, 'pnpm@9.15.1');
   assert.equal(
     pkg.scripts?.check,
     'tsc -p tsconfig.json && tsdown && vite build && node scripts/check.mjs',
@@ -197,7 +206,7 @@ await check('syntax: node --check accepts every JS entry', () => {
 await check('patch: cordis.patch.yml inserts the dsh-memos row', () => {
   const patch = read('cordis.patch.yml');
   const pattern =
-    /^-\s+insert:\s*\r?\n(?:[ \t]*#.*\r?\n|[ \t]*\r?\n)*[ \t]*-[ \t]+id:[ \t]*['"]?dsh-memos['"]?[ \t]*\r?\n[ \t]+name:[ \t]*['"]?@local\/dsh-memos['"]?[ \t]*$/m;
+    /^-\s+insert:\s*\r?\n(?:[ \t]*#.*\r?\n|[ \t]*\r?\n)*[ \t]*-[ \t]+id:[ \t]*['"]?dsh-memos['"]?[ \t]*\r?\n[ \t]+name:[ \t]*['"]?@iamsb\/dsh-memos['"]?[ \t]*$/m;
   assert.match(patch, pattern);
 });
 
@@ -603,6 +612,9 @@ await check('client contract: module id, dictionaries, slot registrations and cl
 await check('repository: tests, provenance, license and docs are present', () => {
   assert.equal(pkg.devDependencies?.vitest?.length > 0, true);
   for (const file of [
+    '.changeset/config.json',
+    '.github/workflows/ci.yml',
+    '.github/workflows/release.yml',
     'tests/helpers.ts',
     'tests/host/lifecycle.spec.ts',
     'tests/host/capture.spec.ts',
@@ -625,6 +637,7 @@ await check('repository: tests, provenance, license and docs are present', () =>
   }
   const readme = read('README.md');
   assert.ok(readme.includes('## 实机冒烟'), 'README.md must document live smoke testing');
+  assert.ok(readme.includes('## 发布（维护者）'), 'README.md must document the release process');
   const coreReadme = read('src/host/core/README.md');
   assert.ok(coreReadme.includes('Apache-2.0'), 'src/host/core/README.md must state the upstream license');
   assert.ok(coreReadme.includes('packages/core'), 'src/host/core/README.md must name the upstream source');

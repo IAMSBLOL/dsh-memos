@@ -6,7 +6,7 @@
 
 ## 1. 宿主约束（0.4 · 模板约定）
 
-- `src/client/client.tsx` 是 Client 入口，经 `dsh.client` 清单配置（`platform: web`、`immediately: true`、`inject: ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-api-remotes']`）由宿主打包为 `dist/client.js`；模块 id 等于包名 `@local/dsh-memos`。v0.4 起不再声明对 `@deepseek-ai/dsh-client-ui-conversation` 的依赖。
+- `src/client/client.tsx` 是 Client 入口，经 `dsh.client` 清单配置（`platform: web`、`immediately: true`、`inject: ['@deepseek-ai/dsh-client-locale', '@deepseek-ai/dsh-client-ui-settings', '@deepseek-ai/dsh-client-api-remotes']`）由宿主打包为 `dist/client.js`；模块 id 等于包名 `@iamsb/dsh-memos`。v0.4 起不再声明对 `@deepseek-ai/dsh-client-ui-conversation` 的依赖。
 - 仅 `import 'react'` 与 `react/jsx-runtime`（由宿主模块表提供），不引入任何第三方运行时依赖，也不直接 import `@deepseek-ai/dsh-client-*` 运行时包（宿主类型以最小本地契约声明在 `src/client/client.tsx` / `src/client/settings-model.ts`）。
 - **只**经 `ctx.slots.inject('settings.section', ...)` 注册设置分区；不注册 `conversation.composer.dock` 或任何会话/输入框槽位，不向输入框下方添加 UI。`ctx.locale` 注册 `dsh-memos` 命名空间；颜色、边框全部使用 `--dsw-alias-*` 主题 token 的内联样式。
 - 设置页需要的宿主服务通过 `ctx.inject(['configForms', 'remote', 'remote:credentials'], (scope) => ...)` 可选注入：`configForms.get('dsh-memos')` 提供配置快照与 `mutate`，`configForms.describe()` 提供设置镜像（用于读取 `secrets` 中字面 `apiKey` 是否已设置），`remote.credentials` 提供 `describe / set / unset`。这些服务缺失或重启时只是不挂载设置页（插件其余部分照常运行）；`whileServed(['dsh-memos'], ...)` 保证只有宿主镜像里出现该命名空间时才注册分区。

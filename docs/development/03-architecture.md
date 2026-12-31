@@ -372,7 +372,7 @@ interface Context {
 
 | ADR | 决策 | 理由 | 代价 |
 | --- | --- | --- | --- |
-| ADR-01 | 沿用模板身份（`@local/dsh-memos` / `dsh-memos`） | 保持模板脚手架、自检脚本与 Client 模块 id 不变；发布改名是独立事项 | 不能无缝覆盖旧 `memos-cloud` 行；需要 README 说明（Q-01） |
+| ADR-01 | 发布身份使用 `@iamsb/dsh-memos`，行 id 保持 `dsh-memos` | 包名对齐 scoped 发布身份；自检脚本同时校验包名、patch 与 Client 模块 id | 不能无缝覆盖旧 `memos-cloud` 行；需要 README 说明（Q-01） |
 | ADR-02 | 内联 core 到 `src/host/core/` | 去除 private workspace 依赖，独立构建/发布 | core 升级需手动同步；已保留来源与测试 |
 | ADR-03 | 不静态依赖 DSH 包，用最小手写契约 + 懒加载 | 模板明确约定；兼容 0.4.0-rc 的快速迭代；避免把预览版类型固化进构建 | 需要实机验证导出（V-01/02/06）；契约需随 DSH 版本人工核对 |
 | ADR-04 | 召回来源 kind 继续用 `plugin:memos-cloud` | 宿主 v3→v4 迁移已识别该 kind；消息来源是会话数据格式的一部分，改名会制造不兼容 | 与插件名 `dsh-memos` 不同，需在代码注释与 README 说明 |

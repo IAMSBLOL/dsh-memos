@@ -1,6 +1,6 @@
 # dsh-memos — MemOS 云记忆（DeepSeek Harness 0.4 插件）
 
-`@local/dsh-memos` 是面向 DeepSeek Harness（DSH）`0.4.0-rc` 的 MemOS 云记忆插件：在每一轮对话首次请求模型之前，它从 MemOS 召回与当前问题相关的记忆并附为只读上下文；回合完成后，在后台把这一轮的对话写回 MemOS。它由旧插件 `@memtensor/memos-cloud-dsh-plugin@0.1.3`（面向 DSH 0.1–0.3）重构而来，去掉了私有 workspace 依赖和旧宿主专属 API，Memory 调用全部 **fail-open**（失败只告警，不阻塞模型）。
+`@iamsb/dsh-memos` 是面向 DeepSeek Harness（DSH）`0.4.0-rc` 的 MemOS 云记忆插件：在每一轮对话首次请求模型之前，它从 MemOS 召回与当前问题相关的记忆并附为只读上下文；回合完成后，在后台把这一轮的对话写回 MemOS。它由旧插件 `@memtensor/memos-cloud-dsh-plugin@0.1.3`（面向 DSH 0.1–0.3）重构而来，去掉了私有 workspace 依赖和旧宿主专属 API，Memory 调用全部 **fail-open**（失败只告警，不阻塞模型）。
 
 需求、迁移决策、架构、配置、UI 与测试文档都在 [`docs/development/`](docs/development/README.md)，建议从 [`docs/development/01-requirements.md`](docs/development/01-requirements.md) 与 [`docs/development/02-migration-analysis.md`](docs/development/02-migration-analysis.md) 读起。根目录 [`docs/`](docs/DETAIL.md) 只保留插件页详情与预览图。
 
@@ -20,7 +20,7 @@
 - DSH `^0.4.0-rc.1`（离线契约检查基于 `0.4.0-rc.1` 的运行期 API；已在隔离 profile 的真实 DSH 0.4.0-rc.1 Web 实例中验证设置页，见“实机冒烟”；移除 dock 后的 v0.4 尚未在真实 DSH 中重新验证）
 - 本机 Node `v26.13.1`、pnpm `9.15.1`
 - 运行时唯一依赖 `@deepseek-ai/schemastery ~3.21.0`；Host 不静态导入任何 `@deepseek-ai/dsh-*` 包，所需宿主对象通过 `src/host/sdk-runtime.ts` 在调用时懒加载，缺失时走本地回退
-- `dist/` 不随仓库提交，安装前先构建
+- `dist/` 不随仓库提交；`pnpm install` 会通过 `prepare` 自动构建，npm 发布包则内置构建产物
 
 ```bash
 pnpm install
@@ -88,12 +88,55 @@ dsh-memos/
 
 ## 安装到 DSH
 
+### 从 npm（推荐，发布后）
+
+1. 打开 DSH 插件管理页 → **添加插件**，输入 `@iamsb/dsh-memos`（可带版本，如 `@iamsb/dsh-memos@0.1.0`）。
+2. 启用 **MemOS 云记忆**（英文 **MemOS Memory**）。
+3. 打开「设置 → MemOS 记忆」，保存 API Key（写入宿主凭据库），按需修改 Base URL；其余字段见 [`docs/development/04-configuration.md`](docs/development/04-configuration.md)。
+
+> 首版尚未发布到 npm；在此之前可用下面的 Git 地址或本地目录方式。
+
+### 从 Git 地址
+
+输入 `https://github.com/IAMSBLOL/dsh-memos`（或 `github:IAMSBLOL/dsh-memos`）。仓库不包含 `dist/`，DSH 安装时会通过 `prepare` 构建 Host/Client；请在构建脚本提示中允许执行该脚本。升级时重新拉取源码并再次构建。
+
+### 从本地目录（开发）
+
 1. `pnpm install && pnpm build`，确认 `dist/index.js` 与 `dist/client.js` 存在。
-2. 在插件管理页添加本地插件，选择本仓库绝对路径（或让 Agent 用 `plugin_manager` 的 `install_bundle`，目标写绝对路径）。`cordis.patch.yml` 会插入 `id: dsh-memos`、`name: '@local/dsh-memos'` 一行；它**不会**接管旧插件的 `memos-cloud` 行，两者不要同时启用。
-3. 在插件管理页启用 **MemOS Memory**（中文 **MemOS 云记忆**），打开「设置 → MemOS」保存 API Key、按需修改 Base URL（其余字段在 `cordis.patch.yml` 中调整）。
-4. 打开 DSH 的「设置 → MemOS 记忆」：保存 API Key、按需修改 Base URL。真正的召回与写回发生在模型请求与回合结束时，可在 host 日志中按 `memos-cloud` 命名空间查看告警。插件不会在会话输入框下方添加任何界面。
+2. 在插件管理页添加本地插件，选择本仓库绝对路径（或让 Agent 用 `plugin_manager` 的 `install_bundle`，目标写绝对路径）。DSH 会以 `link:` 记录该目录。
+3. 启用 **MemOS 云记忆**，打开「设置 → MemOS 记忆」保存 API Key、按需修改 Base URL。
+
+`cordis.patch.yml` 会插入 `id: dsh-memos`、`name: '@iamsb/dsh-memos'` 一行；它**不会**接管旧插件的 `memos-cloud` 行，两者不要同时启用。真正的召回与写回发生在模型请求与回合结束时，可在 host 日志中按 `memos-cloud` 命名空间查看告警；插件不会在会话输入框下方添加界面。
 
 从旧插件迁移：旧行 `memos-cloud` 及其 `settings.yaml` 不会自动迁移（见 [`02-migration-analysis.md`](docs/development/02-migration-analysis.md) M-10）。把旧 `config:` 字段按同名复制到 `dsh-memos` 行即可；旧版 Settings 表单写入 `settings.yaml` 的值需手工搬到新行。
+
+## 发布（维护者）
+
+发布目标为 npm registry 的 `@iamsb/dsh-memos`，版本与 CHANGELOG 由 pnpm + Changesets 管理，CI 与发布在 GitHub Actions 中执行。
+
+### 日常发版
+
+1. 修改代码后运行 `pnpm changeset`，选择 `@iamsb/dsh-memos`、semver 级别并填写说明（首版已由 `.changeset/initial-release.md` 准备 minor）。
+2. 提交并推送 PR 到 `main`；[`.github/workflows/ci.yml`](.github/workflows/ci.yml) 会运行 `pnpm typecheck`、`pnpm test`、`pnpm check`。
+3. 合并后 [`.github/workflows/release.yml`](.github/workflows/release.yml) 调用 `changesets/action` 创建或更新 **Version Packages** PR（执行 `pnpm run version`，更新版本号与 CHANGELOG）。
+4. 合并 Version Packages PR 后，`changesets/action` 执行 `pnpm exec changeset publish` 发布到 npm，并创建 GitHub Release/tag。
+
+本地等价流程：`pnpm changeset` → `pnpm run version` → `pnpm check && pnpm test` → `pnpm run release`（先构建再 `changeset publish`）。
+
+### 首次发布与 npm Trusted Publishing（一次性）
+
+当前 `package.json` 版本为 `0.0.0`，`.changeset/initial-release.md` 会把首个正式版本提升到 `0.1.0`。npm 只能为已存在的包配置 Trusted Publisher，推荐用 staged publishing 创建占位：
+
+1. 在仓库根目录运行 `pnpm install && pnpm build && npm pack --dry-run` 核对包内容；确认 `npm whoami` 是拥有 `@iamsb` scope 的账号且已开启 2FA（需要 npm ≥ 11.15.0，Node.js ≥ 22.14.0）。
+2. 运行 `npm stage publish --access public`。这会在 npm 生成公开占位版本 `0.0.0-stage`，**不要审批这个占位版本**。
+3. 配置 Trusted Publisher（二选一）：
+   - 网页：npmjs.com → `@iamsb/dsh-memos` → Settings → Trusted publishing → Add publisher：GitHub owner `IAMSBLOL`、repository `dsh-memos`、workflow filename `release.yml`（只写文件名）、environment 留空；**Allowed actions 必须允许 `npm publish`**（新建配置默认可能只允许 `npm stage publish`）。
+   - 命令行：`npm trust github @iamsb/dsh-memos --repo IAMSBLOL/dsh-memos --file release.yml --allow-publish`（不需要 `--environment`）。
+4. 在 GitHub 仓库 Settings → Actions → General 中勾选 **Allow GitHub Actions to create and approve pull requests**（Version Packages PR 需要；建议 Workflow permissions 选 **Read and write permissions**）。本项目不需要配置 `NPM_TOKEN` 或其他发布 secret。
+5. 推送当前代码后，CI 会创建 Version Packages PR；合并它触发 `release.yml` 发布 `0.1.0`（通过 `id-token: write` 走 OIDC）。Trusted Publisher 配置后需在 2 天内完成首次发布，否则会过期，需要重新配置。
+6. 发布成功后运行 `npm stage list @iamsb/dsh-memos` 找到占位记录并执行 `npm stage reject <stage-id>`（`0.0.0-stage` 占位版本号会保留，但 staged 文件被删除）。随后可在包 Settings → Publishing access 选择 **Require two-factor authentication and disallow tokens** 收紧权限。
+
+参考：[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers)、[npm staged publishing](https://docs.npmjs.com/staged-publishing)。
 
 ## 实机冒烟
 

@@ -7,7 +7,7 @@
 
 ## 1. 这份文档要解决什么
 
-把旧插件 `@memtensor/memos-cloud-dsh-plugin@0.1.3`（位于 `D:\2026\MemOS-Cloud-OpenClaw-Plugin\packages\dsh`，面向 DSH 0.1.0-rc.6 ~ 0.3.x）重构为适配最新 DeepSeek Harness 0.4 的独立插件；工程基线是当前仓库的 `@local/dsh-memos` 模板。
+把旧插件 `@memtensor/memos-cloud-dsh-plugin@0.1.3`（位于 `D:\2026\MemOS-Cloud-OpenClaw-Plugin\packages\dsh`，面向 DSH 0.1.0-rc.6 ~ 0.3.x）重构为适配最新 DeepSeek Harness 0.4 的独立插件；工程基线是当前仓库的初始插件模板（当前包名为 `@iamsb/dsh-memos`）。
 
 本文档先固化“要做什么、为什么这样做、做到什么算完成”，再进入实现。所有结论都基于已实际读取的旧包源码、模板源码和 DSH 0.4.0-rc.1 运行期 API 目录；仍待运行时确认的点集中列在 [02-migration-analysis.md](./02-migration-analysis.md) 与 [01-requirements.md](./01-requirements.md) 的待确认问题中。
 
@@ -34,7 +34,7 @@
    - 通过 `agentPresets.presetForSession`、`credentials`、`configEditor` 等 0.4 服务读取宿主状态，不使用已消失的 `sessionProjections.stateOf`。
 3. **去掉私有 workspace 依赖**：旧插件依赖的 `@memtensor/memos-cloud-plugin-core`（private，不可发布）共 9 个源文件，内联进新包 `src/host/core/`，使新包可独立构建与发布。
 4. **设置页（v0.4 简化）**：`settings.section` 注册 `设置 → MemOS 记忆`，只编辑 API Key（宿主凭据域、只写不读）与 Base URL（`configForms` 带 revision 提交），其余字段留在 `cordis.patch.yml`。按用户要求，v0.4 起移除了 `conversation.composer.dock` 槽位的说明卡片、折叠胶囊与「打开设置」按钮，Client 不再向会话输入框添加任何 UI。实时状态快照由 Host 的 `status()` 提供（不接入 Client，见 05/06 的 V-05）。
-5. **身份与兼容**：包名与行 id 沿用模板 `@local/dsh-memos` / `dsh-memos`（发布名见 Q-01）；配置字段名、默认值、语义与旧插件 100% 兼容；旧 `settings.yaml` 自动迁移不纳入 v1（见 Q-02）。
+5. **身份与兼容**：包名为 `@iamsb/dsh-memos`，行 id 保持 `dsh-memos`（见 Q-01）；配置字段名、默认值、语义与旧插件 100% 兼容；旧 `settings.yaml` 自动迁移不纳入 v1（见 Q-02）。
 6. **许可合规**：旧包 LICENSE 文件为 Apache-2.0（其 package.json 的 `"license": "MIT"` 字段与 LICENSE 文件不一致，属旧包瑕疵）；新包复制其代码与测试，应声明 `Apache-2.0` 并随包附带 Apache-2.0 全文与来源说明。
 
 ## 4. 事实来源

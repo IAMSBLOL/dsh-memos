@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-const MODULE_ID = '@local/dsh-memos';
+const MODULE_ID = '@iamsb/dsh-memos';
 
 /**
  * Vite 只负责 Client 半边：
