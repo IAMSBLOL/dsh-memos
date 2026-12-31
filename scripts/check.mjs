@@ -100,7 +100,7 @@ await check('manifest: package identity, engines and DSH bundle fields', () => {
   assert.equal(pkg.scripts?.version, 'changeset version');
   assert.equal(pkg.scripts?.release, 'pnpm run build && changeset publish');
   assert.equal(pkg.devDependencies?.['@changesets/cli'], '2.31.1');
-  assert.equal(pkg.packageManager, 'pnpm@9.15.1');
+  assert.equal(pkg.packageManager, 'pnpm@12.31.0');
   assert.equal(
     pkg.scripts?.check,
     'tsc -p tsconfig.json && tsdown && vite build && node scripts/check.mjs',

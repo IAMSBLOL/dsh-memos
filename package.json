@@ -18,7 +18,7 @@
     "memory",
     "ai-memory"
   ],
-  "packageManager": "pnpm@9.15.1",
+  "packageManager": "pnpm@12.31.0",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
